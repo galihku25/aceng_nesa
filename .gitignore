@@ -1,0 +1,23 @@
+@"
+# Backup & file sementara
+index_original_backup.html
+*.bak
+*.tmp
+*.log
+
+# Folder foto lama / backup (tidak dipakai di index.html)
+picture/
+
+# Dependencies & environment (keamanan API Key)
+node_modules/
+.env
+.env.local
+.env*.local
+
+# Cache OS & Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+"@ | Out-File -FilePath .gitignore -Encoding utf8

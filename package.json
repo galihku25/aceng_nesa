@@ -1,0 +1,23 @@
+{
+  "name": "hutan-kota-unesa-explorer",
+  "private": true,
+  "version": "2.4.0",
+  "type": "module",
+  "description": "Aplikasi Web Interaktif Hutan Kota UNESA Lidah Wetan terintegrasi Peta Digital (Leaflet Maps) & AI Ranger Chatbot",
+  "main": "index.html",
+  "scripts": {
+    "start": "npx serve .",
+    "dev": "npx serve ."
+  },
+  "keywords": [
+    "react",
+    "leaflet",
+    "chatbot",
+    "unesa",
+    "hutan-kampus",
+    "biophilic",
+    "gis-maps"
+  ],
+  "author": "Pusat Studi Lingkungan & Civitas UNESA",
+  "license": "MIT"
+}
