@@ -1,18 +1,29 @@
-/**
- * RangerChatbot.jsx
- * Chatbot AI Ranger Edukasi Interaktif Hutan Kampus UNESA Lidah Wetan
- */
+import React, { useState, useEffect, useRef } from 'react';
 
-export function RangerChatbot({
+const DEFAULT_OPENROUTER_API_KEY = '';
+const DEFAULT_OPENROUTER_MODEL = 'baidu/ernie-5.5-flash-preview:free';
+
+function cleanTextForSpeech(rawText) {
+  if (!rawText) return '';
+  return rawText
+    .replace(/[*_#`~]/g, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[•\-\+]\s+/g, ', ')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export default function RangerChatbot({
   isOpen,
   onClose,
   activePin,
   onClearActivePin,
   findBestAnswer,
   quickSuggestions = [],
-  locations = [] // Opsional: kirimkan state locations agar konteks selalu sinkron
+  locations = []
 }) {
-  const [messages, setMessages] = React.useState([
+  const [messages, setMessages] = useState([
     {
       id: 'msg-init-1',
       sender: 'ai',
@@ -20,36 +31,38 @@ export function RangerChatbot({
       time: 'Baru saja'
     }
   ]);
-  const [inputText, setInputText] = React.useState('');
-  const [isTyping, setIsTyping] = React.useState(false);
-  const [isMinimized, setIsMinimized] = React.useState(false);
-  const [speakingMessageId, setSpeakingMessageId] = React.useState(null);
+  const [inputText, setInputText] = useState('');
+  const [isTyping, setIsTyping] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(false);
+  const [speakingMessageId, setSpeakingMessageId] = useState(null);
 
-  // OpenRouter API States (Simpan key lewat tombol ⚙️/kunci agar aman saat deploy)
-  const [apiKey, setApiKey] = React.useState(() =>
-    typeof window !== 'undefined' ? localStorage.getItem('openrouter_api_key') || '' : ''
-  );
-  const [model, setModel] = React.useState(() =>
+  // OpenRouter API States
+  const [apiKey, setApiKey] = useState(() =>
     typeof window !== 'undefined'
-      ? localStorage.getItem('openrouter_model') || 'baidu/ernie-5.5-flash-preview:free'
-      : 'baidu/ernie-5.5-flash-preview:free'
+      ? (localStorage.getItem('openrouter_api_key') ?? DEFAULT_OPENROUTER_API_KEY)
+      : DEFAULT_OPENROUTER_API_KEY
   );
-  const [showSettings, setShowSettings] = React.useState(false);
-  const [tempKey, setTempKey] = React.useState(apiKey);
-  const [tempModel, setTempModel] = React.useState(model);
-  const [keySavedFeedback, setKeySavedFeedback] = React.useState(false);
+  const [model, setModel] = useState(() =>
+    typeof window !== 'undefined'
+      ? (localStorage.getItem('openrouter_model') || DEFAULT_OPENROUTER_MODEL)
+      : DEFAULT_OPENROUTER_MODEL
+  );
+  const [showSettings, setShowSettings] = useState(false);
+  const [tempKey, setTempKey] = useState(apiKey);
+  const [tempModel, setTempModel] = useState(model);
+  const [keySavedFeedback, setKeySavedFeedback] = useState(false);
 
-  const streamEndRef = React.useRef(null);
+  const streamEndRef = useRef(null);
 
   // Auto-scroll ke pesan terbaru
-  React.useEffect(() => {
+  useEffect(() => {
     if (streamEndRef.current) {
       streamEndRef.current.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages, isTyping]);
 
-  // Saat pengguna mengklik pin baru, chatbot memberikan sapaan kontekstual
-  React.useEffect(() => {
+  // Sapaan kontekstual saat pengguna memilih pin di peta
+  useEffect(() => {
     if (activePin) {
       const pinGreeting = {
         id: `msg-pin-${Date.now()}`,
@@ -61,7 +74,7 @@ export function RangerChatbot({
     }
   }, [activePin]);
 
-  // Bangun ringkasan data flora, fauna, dan fasilitas secara dinamis dari peta
+  // Sinkronisasi data flora, fauna, dan fasilitas dari peta
   const buildEcosystemContext = () => {
     if (Array.isArray(locations) && locations.length > 0) {
       const floraList = locations
@@ -80,7 +93,6 @@ export function RangerChatbot({
       return `FLORA TERDATA:\n${floraList || '- (belum ada data)'}\n\nFAUNA TERDATA:\n${faunaList || '- (belum ada data)'}\n\nFASILITAS TERDATA:\n${facilityList || '- (belum ada data)'}`;
     }
 
-    // Fallback ringkasan jika prop locations tidak dikirim
     return `FLORA UTAMA:
 - Pohon Mahoni (Swietenia mahagoni), Bambu Ori (Bambusa blumeana), Pohon Bintaro (Cerbera manghas), Pohon Ki Serut, Pohon Cemara, Tabebuya Kuning & Ungu, Pohon Anting Putri, Pohon Sawo Hijau, Pohon Nangka & Nangka Merah, Pohon Lamtoro, Pohon Bakau Kurap, Pohon Melinjo, Pohon Akasia, Pohon Buah Mojo, Bunga Kertas, Pohon Spatugea, Bambu Kuning, Pohon Mimba, Pohon Angsana, Pohon Pulai, Pohon Flamboyan, Pohon Baobab, Pohon Glodok Tiang, Pohon Randu, Pohon Trembesi, Pohon Kelapa Gading, Pohon Mangga Gadung & Manalagi, Pohon Murbei, Pohon Kelor, Pohon Plum Manilo, Pohon Kenanga, Pohon Delima, Pohon Jeruk Limau, Pohon Waru, Pohon Sengon.
 
@@ -91,7 +103,7 @@ FASILITAS UTAMA:
 - Lab Merdeka Belajar Lingkungan (#FS-01), Gazebo Edukasi Lingkungan (#FS-02), Portal Masuk Selatan Hutan Kota (#FS-03), Danau Goresan UNESA, Pagupon Burung Dara (Columba livia), Kolam Ikan, Monumen Pancasila, Tempat Rehat, dan Outdoor GYM.`;
   };
 
-  // Handler kirim pesan chat (Dukungan OpenRouter AI + Fallback Heuristik Lokal)
+  // Kirim pesan (Proxy /api/chat atau Key Pribadi + Fallback Lokal)
   const handleSendMessage = async (textToSend) => {
     const query = (textToSend || inputText).trim();
     if (!query) return;
@@ -107,17 +119,14 @@ FASILITAS UTAMA:
     setInputText('');
     setIsTyping(true);
 
-    const activeKey = apiKey.trim();
-    if (activeKey) {
-      try {
-        const systemPrompt = `Anda adalah Mas Aceng, asisten AI resmi A.C.E.N.G-NESA (AI Chat Ecology Navigation Guide of UNESA) untuk Hutan Kota & Arboretum Universitas Negeri Surabaya (UNESA) Kampus Lidah Wetan (Surabaya Barat).
+    const systemPrompt = `Anda adalah Mas Aceng, asisten AI resmi A.C.E.N.G-NESA (AI Chat Ecology Navigation Guide of UNESA) untuk Hutan Kota & Arboretum Universitas Negeri Surabaya (UNESA) Kampus Lidah Wetan (Surabaya Barat).
 
 BATASAN TOPIK (WAJIB DIPATUHI):
 1. Anda HANYA boleh menjawab pertanyaan yang berkaitan dengan:
-   - Flora (tumbuhan/pohon) yang ada di Hutan Kampus UNESA.
-   - Fauna (satwa/burung/reptil/ikan/unggas) yang ada di Hutan Kampus UNESA.
-   - Fasilitas, zona, dan area rekreasi/riset yang ada di Hutan Kampus UNESA.
-   - Jalur Cinta, koordinat, ekologi, konservasi, dan iklim mikro Hutan Kampus UNESA.
+  - Flora (tumbuhan/pohon) yang ada di Hutan Kampus UNESA.
+  - Fauna (satwa/burung/reptil/ikan/unggas) yang ada di Hutan Kampus UNESA.
+  - Fasilitas, zona, dan area rekreasi/riset yang ada di Hutan Kampus UNESA.
+  - Jalur Cinta, koordinat, ekologi, konservasi, dan iklim mikro Hutan Kampus UNESA.
 2. Jika pengguna bertanya di luar topik tersebut (misalnya politik, coding, tugas umum, gosip, resep masakan, berita dunia, atau topik non-Hutan UNESA lainnya), TOLAK DENGAN SOPAN dalam 1–2 kalimat dan arahkan kembali pengguna untuk bertanya tentang flora, fauna, atau fasilitas di Hutan Kampus UNESA.
 3. Jangan mengarang spesies, fasilitas, atau angka di luar data di bawah ini. Jika suatu data spesifik belum tercatat, sampaikan dengan jujur bahwa data tersebut belum tercantum di peta A.C.E.N.G-NESA.
 
@@ -135,86 +144,75 @@ FORMAT JAWABAN:
 - Gunakan Markdown rapi (**tebal** untuk nama/istilah penting, *miring* untuk nama ilmiah, dan poin dengan tanda "- ").
 - Jaga jawaban ringkas (2–4 paragraf singkat atau daftar poin pendek).`;
 
-        const history = messages.slice(-6).map(m => ({
-          role: m.sender === 'user' ? 'user' : 'assistant',
-          content: m.text
-        }));
+    const history = messages.slice(-6).map(m => ({
+      role: m.sender === 'user' ? 'user' : 'assistant',
+      content: m.text
+    }));
 
-        const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${activeKey}`,
-            "HTTP-Referer": typeof window !== 'undefined' ? window.location.href : '',
-            "X-Title": "A.C.E.N.G-NESA (Mas Aceng AI)",
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            model: model || "baidu/ernie-5.5-flash-preview:free",
-            messages: [
-              { role: "system", content: systemPrompt },
-              ...history,
-              { role: "user", content: query }
-            ]
-          })
-        });
+    const activeKey = apiKey.trim();
+    const useDirectKey = activeKey.length > 0;
+    const endpoint = useDirectKey
+      ? 'https://openrouter.ai/api/v1/chat/completions'
+      : '/api/chat';
 
-        if (!res.ok) {
-          const errBody = await res.json().catch(() => ({}));
-          throw new Error(errBody.error?.message || `HTTP ${res.status}`);
-        }
-
-        const data = await res.json();
-        const reply = data.choices?.[0]?.message?.content || "Tidak ada respons dari AI.";
-
-        setMessages(prev => [
-          ...prev,
-          {
-            id: `ai-${Date.now()}`,
-            sender: 'ai',
-            text: reply,
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          }
-        ]);
-        setIsTyping(false);
-        return;
-      } catch (err) {
-        console.warn("OpenRouter API issue:", err);
-        const localFallback = findBestAnswer
-          ? findBestAnswer(query, activePin)
-          : "Informasi hutan kampus berhasil ditemukan.";
-        setMessages(prev => [
-          ...prev,
-          {
-            id: `ai-${Date.now()}`,
-            sender: 'ai',
-            text: `*(Pemberitahuan: OpenRouter mengalami kendala: ${err.message} — dialihkan ke basis pengetahuan lokal)*\n\n${localFallback}`,
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          }
-        ]);
-        setIsTyping(false);
-        return;
-      }
+    const headers = { 'Content-Type': 'application/json' };
+    if (useDirectKey) {
+      headers['Authorization'] = `Bearer ${activeKey}`;
+      headers['HTTP-Referer'] = typeof window !== 'undefined' ? window.location.href : '';
+      headers['X-Title'] = 'A.C.E.N.G-NESA (Mas Aceng AI)';
     }
 
-    // Fallback heuristik lokal (ketika API Key kosong)
-    setTimeout(() => {
-      const responseAnswer = findBestAnswer
-        ? findBestAnswer(query, activePin)
-        : "Informasi hutan kampus berhasil ditemukan.";
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: model || DEFAULT_OPENROUTER_MODEL,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            ...history,
+            { role: 'user', content: query }
+          ]
+        })
+      });
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error?.message || `HTTP ${res.status}`);
+      }
+
+      const data = await res.json();
+      const reply = data.choices?.[0]?.message?.content || 'Tidak ada respons dari AI.';
+
       setMessages(prev => [
         ...prev,
         {
           id: `ai-${Date.now()}`,
           sender: 'ai',
-          text: responseAnswer,
+          text: reply,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         }
       ]);
+    } catch (err) {
+      console.warn('AI Proxy / OpenRouter issue:', err);
+      const localFallback = findBestAnswer
+        ? findBestAnswer(query, activePin)
+        : 'Informasi hutan kampus berhasil ditemukan.';
+      setMessages(prev => [
+        ...prev,
+        {
+          id: `ai-${Date.now()}`,
+          sender: 'ai',
+          text: `*(Pemberitahuan: Koneksi AI terkendala: ${err.message} — dialihkan ke basis pengetahuan lokal)*\n\n${localFallback}`,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }
+      ]);
+    } finally {
       setIsTyping(false);
-    }, 500);
+    }
   };
 
-  // Text-to-speech untuk pesan AI
+  // Text-to-speech
   const handleSpeak = (msgId, text) => {
     if (!window.speechSynthesis) return;
 
@@ -223,8 +221,7 @@ FORMAT JAWABAN:
       setSpeakingMessageId(null);
     } else {
       window.speechSynthesis.cancel();
-      const cleanText = text.replace(/[*_#`~]/g, '');
-      const utterance = new SpeechSynthesisUtterance(cleanText);
+      const utterance = new SpeechSynthesisUtterance(cleanTextForSpeech(text));
       utterance.lang = 'id-ID';
       utterance.rate = 1.0;
       utterance.onend = () => setSpeakingMessageId(null);
@@ -235,6 +232,8 @@ FORMAT JAWABAN:
   };
 
   const handleResetChat = () => {
+    window.speechSynthesis?.cancel();
+    setSpeakingMessageId(null);
     setMessages([
       {
         id: `reset-${Date.now()}`,
@@ -245,7 +244,7 @@ FORMAT JAWABAN:
     ]);
   };
 
-  // Parser inline Markdown: ***bold+italic***, **bold**, *italic*, `code`
+  // Parser inline Markdown
   const renderInlineMarkdown = (text, keyPrefix = 'in') => {
     const tokenRegex = /(\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
     const parts = text.split(tokenRegex);
@@ -287,19 +286,13 @@ FORMAT JAWABAN:
     });
   };
 
-  // Parser blok Markdown: heading, bullet list, numbered list, paragraf
+  // Parser blok Markdown
   const renderFormattedText = (text) => {
     if (!text) return null;
-    const lines = text.split('\n');
-
-    return lines.map((rawLine, idx) => {
+    return text.split('\n').map((rawLine, idx) => {
       const line = rawLine.trim();
+      if (line === '') return <div key={idx} className="h-1.5" />;
 
-      if (line === '') {
-        return <div key={idx} className="h-1.5" />;
-      }
-
-      // Heading (#, ##, ###)
       const headingMatch = line.match(/^(#{1,3})\s+(.+)$/);
       if (headingMatch) {
         return (
@@ -309,7 +302,6 @@ FORMAT JAWABAN:
         );
       }
 
-      // Bullet list (- , * , • )
       const bulletMatch = line.match(/^[-*•]\s+(.+)$/);
       if (bulletMatch) {
         return (
@@ -320,7 +312,6 @@ FORMAT JAWABAN:
         );
       }
 
-      // Numbered list (1. , 2. , dst.)
       const numMatch = line.match(/^(\d+\.)\s+(.+)$/);
       if (numMatch) {
         return (
@@ -358,13 +349,15 @@ FORMAT JAWABAN:
             <span className="font-headline-sm text-xs text-on-surface font-bold flex items-center gap-1.5 leading-tight">
               Mas Aceng
               <span className="font-label-sm text-[9.5px] text-primary bg-primary/10 px-1.5 py-0.2 rounded font-semibold border border-primary/20">
-                A.C.E.N.G 
+                A.C.E.N.G
               </span>
             </span>
             <span className="font-label-sm text-[10px] text-on-surface-variant flex items-center gap-1">
-              <span className={`w-1.5 h-1.5 rounded-full ${apiKey ? 'bg-primary' : 'bg-tertiary'} animate-pulse`}></span>
-              <span className="truncate max-w-[130px]">
-                {apiKey ? `OpenRouter • ${(model.split('/')[1] || model).replace(':free', '')}` : 'Mode Pengetahuan Lokal'}
+              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
+              <span className="truncate max-w-[150px]">
+                {apiKey
+                  ? `Key Pribadi • ${(model.split('/')[1] || model).replace(':free', '')}`
+                  : `Server Aman • ${(model.split('/')[1] || model).replace(':free', '')}`}
               </span>
             </span>
           </div>
@@ -386,11 +379,9 @@ FORMAT JAWABAN:
           <button
             onClick={() => setIsMinimized(!isMinimized)}
             className="w-7 h-7 rounded-lg hover:bg-surface-container flex items-center justify-center transition-colors"
-            title={isMinimized ? "Perbesar Panel" : "Perkecil Panel"}
+            title={isMinimized ? 'Perbesar Panel' : 'Perkecil Panel'}
           >
-            <span className="material-symbols-outlined text-[18px]">
-              {isMinimized ? "expand_less" : "minimize"}
-            </span>
+            <span className="material-symbols-outlined text-[18px]">{isMinimized ? 'expand_less' : 'minimize'}</span>
           </button>
           <button
             onClick={handleResetChat}
@@ -431,7 +422,7 @@ FORMAT JAWABAN:
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] text-on-surface-variant font-medium">API Key (OpenRouter):</label>
+                <label className="text-[10px] text-on-surface-variant font-medium">API Key Pribadi (opsional):</label>
                 <input
                   type="password"
                   value={tempKey}
@@ -461,7 +452,7 @@ FORMAT JAWABAN:
                 <div className="text-[9.5px] text-on-surface-variant">
                   {keySavedFeedback
                     ? <span className="text-primary font-bold animate-pulse">✓ Pengaturan tersimpan!</span>
-                    : (apiKey ? "✅ Key aktif di peramban" : "ℹ️ Kosong = Mode pengetahuan lokal")}
+                    : (apiKey ? '✅ Key pribadi aktif di browser' : 'ℹ️ Kosong = Pakai proxy server /api/chat')}
                 </div>
                 <div className="flex items-center gap-1.5">
                   {apiKey && (
@@ -470,7 +461,7 @@ FORMAT JAWABAN:
                       onClick={() => {
                         setApiKey('');
                         setTempKey('');
-                        localStorage.removeItem('openrouter_api_key');
+                        localStorage.setItem('openrouter_api_key', '');
                         setKeySavedFeedback(true);
                         setTimeout(() => setKeySavedFeedback(false), 1500);
                       }}
@@ -485,13 +476,10 @@ FORMAT JAWABAN:
                       const k = tempKey.trim();
                       setApiKey(k);
                       setModel(tempModel);
-                      if (k) {
-                        localStorage.setItem('openrouter_api_key', k);
-                      } else {
-                        localStorage.removeItem('openrouter_api_key');
-                      }
+                      localStorage.setItem('openrouter_api_key', k);
                       localStorage.setItem('openrouter_model', tempModel);
                       setKeySavedFeedback(true);
+                      window.showAppToast?.('Pengaturan API disimpan!', 'success');
                       setTimeout(() => {
                         setKeySavedFeedback(false);
                         setShowSettings(false);
@@ -506,7 +494,7 @@ FORMAT JAWABAN:
             </div>
           )}
 
-          {/* Active Context Banner jika ada pin yang dipilih */}
+          {/* Banner Konteks Pin Aktif */}
           {activePin && (
             <div className="px-3 py-1.5 bg-surface-container-lowest/80 flex items-center justify-between text-on-surface-variant border-b border-white/5 shrink-0 text-left">
               <div className="flex items-center gap-1.5 text-xs truncate">
@@ -524,8 +512,8 @@ FORMAT JAWABAN:
             </div>
           )}
 
-          {/* Chat Message Stream */}
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-3 font-body-sm text-[12.5px] scrollbar-thin text-left">
+          {/* Aliran Pesan */}
+          <div className="flex-1 overflow-y-auto p-3.5 space-y-3 font-body-sm text-[12.5px] text-left">
             {messages.map(msg => (
               <div
                 key={msg.id}
@@ -566,10 +554,10 @@ FORMAT JAWABAN:
                         <button
                           onClick={() => {
                             if (window.copyToClipboard) {
-                              window.copyToClipboard(msg.text, "Teks obrolan disalin!");
+                              window.copyToClipboard(msg.text, 'Teks obrolan disalin!');
                             } else if (navigator.clipboard) {
                               navigator.clipboard.writeText(msg.text);
-                              window.showAppToast?.("Teks obrolan disalin!", "success");
+                              window.showAppToast?.('Teks obrolan disalin!', 'success');
                             }
                           }}
                           className="hover:text-primary transition-colors"
@@ -600,7 +588,7 @@ FORMAT JAWABAN:
             <div ref={streamEndRef} />
           </div>
 
-          {/* Quick Suggestion Action Chips */}
+          {/* Quick Suggestions */}
           <div className="px-3 py-1.5 bg-surface-container-lowest/60 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 border-t border-white/5">
             {quickSuggestions.map((item, idx) => (
               <button
@@ -613,7 +601,7 @@ FORMAT JAWABAN:
             ))}
           </div>
 
-          {/* Input Form Box */}
+          {/* Form Input */}
           <div className="p-2.5 bg-surface-container-highest/80 border-t border-white/5 shrink-0">
             <form
               onSubmit={(e) => {
@@ -624,7 +612,7 @@ FORMAT JAWABAN:
             >
               <button
                 type="button"
-                onClick={() => handleSendMessage("Berapa koordinat dan petunjuk rute jalan di Hutan Kampus UNESA?")}
+                onClick={() => handleSendMessage('Berapa koordinat dan petunjuk rute jalan di Hutan Kampus UNESA?')}
                 className="w-8 h-8 rounded-lg bg-surface-container-lowest/80 text-on-surface-variant hover:text-primary flex items-center justify-center transition-colors border border-white/5"
                 title="Tanya Koordinat & Rute"
               >
