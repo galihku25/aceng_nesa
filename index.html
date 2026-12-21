@@ -2036,7 +2036,7 @@
     }
 
     // =========================================================================
-    // 6. KOMPONEN CHATBOT AI RANGER (TERINTEGRASI DENGAN RANGERBOT TERBARU)
+    // 6. KOMPONEN CHATBOT AI RANGER (TERHUBUNG KE PROXY /api/chat VERCEL)
     // =========================================================================
     function RangerChatbot({
       isOpen,
@@ -2060,7 +2060,7 @@
       const [isMinimized, setIsMinimized] = useState(false);
       const [speakingMessageId, setSpeakingMessageId] = useState(null);
 
-      // OpenRouter API States (mengambil dari localStorage, fallback ke DEFAULT_OPENROUTER_API_KEY)
+      // OpenRouter API States (kosong = otomatis pakai proxy server /api/chat)
       const [apiKey, setApiKey] = useState(() =>
         typeof window !== 'undefined'
           ? (localStorage.getItem('openrouter_api_key') ?? DEFAULT_OPENROUTER_API_KEY)
@@ -2127,7 +2127,7 @@ FASILITAS UTAMA:
 - Lab Merdeka Belajar Lingkungan (#FS-01), Gazebo Edukasi Lingkungan (#FS-02), Portal Masuk Selatan Hutan Kota (#FS-03), Danau Goresan UNESA, Pagupon Burung Dara (Columba livia), Kolam Ikan, Monumen Pancasila, Tempat Rehat, dan Outdoor GYM.`;
       };
 
-      // Handler kirim pesan chat (Dukungan OpenRouter AI + Fallback Heuristik Lokal)
+      // Handler kirim pesan (Proxy /api/chat atau Key Pribadi + Fallback Lokal)
       const handleSendMessage = async (textToSend) => {
         const query = (textToSend || inputText).trim();
         if (!query) return;
@@ -2143,10 +2143,7 @@ FASILITAS UTAMA:
         setInputText('');
         setIsTyping(true);
 
-        const activeKey = apiKey.trim();
-        if (activeKey) {
-          try {
-            const systemPrompt = `Anda adalah Mas Aceng, asisten AI resmi A.C.E.N.G-NESA (AI Chat Ecology Navigation Guide of UNESA) untuk Hutan Kota & Arboretum Universitas Negeri Surabaya (UNESA) Kampus Lidah Wetan (Surabaya Barat).
+        const systemPrompt = `Anda adalah Mas Aceng, asisten AI resmi A.C.E.N.G-NESA (AI Chat Ecology Navigation Guide of UNESA) untuk Hutan Kota & Arboretum Universitas Negeri Surabaya (UNESA) Kampus Lidah Wetan (Surabaya Barat).
 
 BATASAN TOPIK (WAJIB DIPATUHI):
 1. Anda HANYA boleh menjawab pertanyaan yang berkaitan dengan:
@@ -2171,83 +2168,72 @@ FORMAT JAWABAN:
 - Gunakan Markdown rapi (**tebal** untuk nama/istilah penting, *miring* untuk nama ilmiah, dan poin dengan tanda "- ").
 - Jaga jawaban ringkas (2–4 paragraf singkat atau daftar poin pendek).`;
 
-            const history = messages.slice(-6).map(m => ({
-              role: m.sender === 'user' ? 'user' : 'assistant',
-              content: m.text
-            }));
+        const history = messages.slice(-6).map(m => ({
+          role: m.sender === 'user' ? 'user' : 'assistant',
+          content: m.text
+        }));
 
-            const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-              method: "POST",
-              headers: {
-                "Authorization": `Bearer ${activeKey}`,
-                "HTTP-Referer": typeof window !== 'undefined' ? window.location.href : '',
-                "X-Title": "A.C.E.N.G-NESA (Mas Aceng AI)",
-                "Content-Type": "application/json"
-              },
-              body: JSON.stringify({
-                model: model || DEFAULT_OPENROUTER_MODEL,
-                messages: [
-                  { role: "system", content: systemPrompt },
-                  ...history,
-                  { role: "user", content: query }
-                ]
-              })
-            });
+        const activeKey = apiKey.trim();
+        const useDirectKey = activeKey.length > 0;
+        const endpoint = useDirectKey
+          ? 'https://openrouter.ai/api/v1/chat/completions'
+          : '/api/chat';
 
-            if (!res.ok) {
-              const errBody = await res.json().catch(() => ({}));
-              throw new Error(errBody.error?.message || `HTTP ${res.status}`);
-            }
-
-            const data = await res.json();
-            const reply = data.choices?.[0]?.message?.content || "Tidak ada respons dari AI.";
-
-            setMessages(prev => [
-              ...prev,
-              {
-                id: `ai-${Date.now()}`,
-                sender: 'ai',
-                text: reply,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-              }
-            ]);
-            setIsTyping(false);
-            return;
-          } catch (err) {
-            console.warn("OpenRouter API issue:", err);
-            const localFallback = findBestAnswer
-              ? findBestAnswer(query, activePin)
-              : "Informasi hutan kampus berhasil ditemukan.";
-            setMessages(prev => [
-              ...prev,
-              {
-                id: `ai-${Date.now()}`,
-                sender: 'ai',
-                text: `*(Pemberitahuan: OpenRouter mengalami kendala: ${err.message} — dialihkan ke basis pengetahuan lokal)*\n\n${localFallback}`,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-              }
-            ]);
-            setIsTyping(false);
-            return;
-          }
+        const headers = { 'Content-Type': 'application/json' };
+        if (useDirectKey) {
+          headers['Authorization'] = `Bearer ${activeKey}`;
+          headers['HTTP-Referer'] = typeof window !== 'undefined' ? window.location.href : '';
+          headers['X-Title'] = 'A.C.E.N.G-NESA (Mas Aceng AI)';
         }
 
-        // Fallback heuristik lokal (ketika API Key kosong)
-        setTimeout(() => {
-          const responseAnswer = findBestAnswer
-            ? findBestAnswer(query, activePin)
-            : "Informasi hutan kampus berhasil ditemukan.";
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              model: model || DEFAULT_OPENROUTER_MODEL,
+              messages: [
+                { role: 'system', content: systemPrompt },
+                ...history,
+                { role: 'user', content: query }
+              ]
+            })
+          });
+
+          if (!res.ok) {
+            const errBody = await res.json().catch(() => ({}));
+            throw new Error(errBody.error?.message || `HTTP ${res.status}`);
+          }
+
+          const data = await res.json();
+          const reply = data.choices?.[0]?.message?.content || 'Tidak ada respons dari AI.';
+
           setMessages(prev => [
             ...prev,
             {
               id: `ai-${Date.now()}`,
               sender: 'ai',
-              text: responseAnswer,
+              text: reply,
               time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             }
           ]);
+        } catch (err) {
+          console.warn('AI Proxy / OpenRouter issue:', err);
+          const localFallback = findBestAnswer
+            ? findBestAnswer(query, activePin)
+            : 'Informasi hutan kampus berhasil ditemukan.';
+          setMessages(prev => [
+            ...prev,
+            {
+              id: `ai-${Date.now()}`,
+              sender: 'ai',
+              text: `*(Pemberitahuan: Koneksi AI terkendala: ${err.message} — dialihkan ke basis pengetahuan lokal)*\n\n${localFallback}`,
+              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            }
+          ]);
+        } finally {
           setIsTyping(false);
-        }, 500);
+        }
       };
 
       // Text-to-speech untuk pesan AI
@@ -2391,9 +2377,11 @@ FORMAT JAWABAN:
                   </span>
                 </span>
                 <span className="font-label-sm text-[10px] text-on-surface-variant flex items-center gap-1">
-                  <span className={`w-1.5 h-1.5 rounded-full ${apiKey ? 'bg-primary' : 'bg-tertiary'} animate-pulse`}></span>
-                  <span className="truncate max-w-[130px]">
-                    {apiKey ? `OpenRouter • ${(model.split('/')[1] || model).replace(':free', '')}` : 'Mode Pengetahuan Lokal'}
+                  <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
+                  <span className="truncate max-w-[155px]">
+                    {apiKey
+                      ? `Key Pribadi • ${(model.split('/')[1] || model).replace(':free', '')}`
+                      : `Server Aman • ${(model.split('/')[1] || model).replace(':free', '')}`}
                   </span>
                 </span>
               </div>
@@ -2458,7 +2446,7 @@ FORMAT JAWABAN:
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] text-on-surface-variant font-medium">API Key (OpenRouter):</label>
+                    <label className="text-[10px] text-on-surface-variant font-medium">API Key Pribadi (opsional):</label>
                     <input
                       type="password"
                       value={tempKey}
@@ -2488,7 +2476,7 @@ FORMAT JAWABAN:
                     <div className="text-[9.5px] text-on-surface-variant">
                       {keySavedFeedback
                         ? <span className="text-primary font-bold animate-pulse">✓ Pengaturan tersimpan!</span>
-                        : (apiKey ? '✅ Key aktif di peramban' : 'ℹ️ Kosong = Mode pengetahuan lokal')}
+                        : (apiKey ? '✅ Key pribadi aktif di browser' : 'ℹ️ Kosong = Pakai proxy server /api/chat')}
                     </div>
                     <div className="flex items-center gap-1.5">
                       {apiKey && (
