@@ -13,19 +13,21 @@ Aplikasi ini mengintegrasikan **Interactive Spatial Map** menggunakan Leaflet de
 3. [Technology Stack](#-technology-stack)
 4. [System Architecture](#-system-architecture)
 5. [Struktur Direktori](#-struktur-direktori)
-6. [Persyaratan Sistem](#-persyaratan-sistem)
-7. [Instalasi & Konfigurasi OpenRouter](#-instalasi--konfigurasi-openrouter)
-8. [Cara Menjalankan Aplikasi](#-cara-menjalankan-aplikasi)
-9. [Deployment ke Vercel](#-deployment-ke-vercel)
-10. [Pengujian & Evaluasi Chatbot](#-pengujian--evaluasi-chatbot)
-11. [Panduan Penggunaan](#-panduan-penggunaan)
-12. [Struktur dan Pengelolaan Data](#-struktur-dan-pengelolaan-data)
-13. [Alur Kerja Sistem](#-alur-kerja-sistem)
-14. [Troubleshooting](#-troubleshooting)
-15. [Etika Kawasan Hutan Kampus](#-etika-kawasan-hutan-kampus)
-16. [Referensi](#-referensi)
-17. [Pengembangan Selanjutnya](#-pengembangan-selanjutnya)
-18. [Lisensi](#-lisensi)
+6. [Instalasi Prasyarat (Wajib Jika Belum Terpasang)](#-instalasi-prasyarat---wajib-jika-belum-terpasang)
+7. [Persyaratan Sistem](#-persyaratan-sistem)
+8. [Cara Mendapatkan API Key OpenRouter](#-cara-mendapatkan-api-key-openrouter)
+9. [Instalasi & Konfigurasi OpenRouter (Lokal)](#-instalasi--konfigurasi-openrouter-lokal)
+10. [Cara Menjalankan Aplikasi](#-cara-menjalankan-aplikasi)
+11. [Deployment & Upload `.env` ke Vercel](#-deployment--upload-env-ke-vercel)
+12. [Pengujian & Evaluasi Chatbot](#-pengujian--evaluasi-chatbot)
+13. [Panduan Penggunaan](#-panduan-penggunaan)
+14. [Struktur dan Pengelolaan Data](#-struktur-dan-pengelolaan-data)
+15. [Alur Kerja Chatbot](#-alur-kerja-chatbot)
+16. [Troubleshooting](#-troubleshooting)
+17. [Etika Kawasan Hutan Kampus](#-etika-kawasan-hutan-kampus)
+18. [Referensi](#-referensi)
+19. [Pengembangan Selanjutnya](#-pengembangan-selanjutnya)
+20. [Lisensi](#-lisensi)
 
 ---
 
@@ -44,6 +46,7 @@ Oleh karena itu, dikembangkan **Hutan Kota UNESA Explorer & Ranger AI (A.C.E.N.G
 - **Lokasi:** Kampus Lidah Wetan, Surabaya, Jawa Timur
 - **Koordinat Pusat:** `-7.300070, 112.671069`
 - **Production URL:** `https://acengnesa.vercel.app`
+- **Repository:** `https://github.com/galihku25/aceng_nesa.git`
 
 ---
 
@@ -53,7 +56,8 @@ Oleh karena itu, dikembangkan **Hutan Kota UNESA Explorer & Ranger AI (A.C.E.N.G
 2. **Jalur Cinta Visualization:** Lintasan *polyline* ikonik sepanjang ~1,45 km berbentuk simbol hati berwarna hijau zamrud.
 3. **Specimen Detail Card:** Menampilkan nama spesimen, nama ilmiah, kategori, koordinat, tinggi, perkiraan usia, serapan CO₂, foto, dan audio panduan.
 4. **Ranger AI Chatbot (Mas Aceng):**
-   - Integrasi **OpenRouter API** melalui proxy backend **`api/chat.js`** (API key tidak pernah diekspos ke browser).
+   - Integrasi **OpenRouter API** melalui proxy backend **`api/chat.js`** saat di-hosting di Vercel (API key tidak pernah diekspos ke browser).
+   - Opsi input **API key manual melalui logo kunci** di jendela chatbot untuk kebutuhan percobaan lokal.
    - **Multi-key & multi-model fallback** otomatis untuk model gratis (`:free`).
    - **Knowledge base lokal (`forestKnowledge.js`)** sebagai fallback saat offline atau API bermasalah.
    - **Context-aware** berdasarkan pin spesimen yang sedang dipilih.
@@ -134,7 +138,7 @@ BotChat/
 │   └── chat.js                 # Vercel Serverless Function (proxy OpenRouter & eval logger)
 ├── tests/
 │   ├── eval.mjs                # Skrip pengujian otomatis chatbot (ekspor ke CSV)
-│   └── hasil-pengujian.csv     # Output hasil pengujian
+│   └── hasil-pengujian.csv     # Output hasil pengujian (diabaikan oleh .gitignore)
 ├── img/                        # Aset gambar proyek
 ├── picture/                    # Aset foto tambahan
 ├── src/
@@ -161,6 +165,112 @@ BotChat/
 
 ---
 
+## 🛠️ Instalasi Prasyarat - Wajib Jika Belum Terpasang
+
+Sebelum meng-clone dan menjalankan proyek, pastikan **Git**, **Node.js (beserta `npm`)**, dan **Vercel CLI** sudah terpasang di perangkat Anda. `npm` otomatis ikut terinstal saat Anda memasang Node.js.
+
+### Cek Apakah Sudah Terpasang
+
+Buka terminal (**PowerShell / Command Prompt** di Windows, atau **Terminal** di Linux/macOS), lalu jalankan:
+
+```bash
+git --version
+node -v
+npm -v
+```
+
+Jika muncul nomor versi (contoh: `git version 2.x.x`, `v20.x.x`, `10.x.x`), Anda bisa langsung lanjut ke bagian **Instalasi Vercel CLI** di bawah. Jika muncul pesan *not recognized* / *command not found*, ikuti panduan sesuai OS Anda:
+
+---
+
+### 1. Windows
+
+**Opsi A — Menggunakan Installer Resmi (Paling Mudah):**
+1. **Git:** Unduh installer dari [git-scm.com/download/win](https://git-scm.com/download/win), jalankan, lalu klik **Next** sampai selesai.
+2. **Node.js & npm:** Unduh versi **LTS** dari [nodejs.org](https://nodejs.org/), jalankan installer `.msi`, pastikan opsi *Add to PATH* tercentang, lalu klik **Next** sampai selesai.
+3. Tutup dan buka kembali PowerShell/CMD, lalu verifikasi dengan `node -v` dan `npm -v`.
+
+**Opsi B — Menggunakan Winget (Lewat PowerShell):**
+```powershell
+winget install --id Git.Git -e --source winget
+winget install --id OpenJS.NodeJS.LTS -e --source winget
+```
+Setelah selesai, restart terminal Anda.
+
+---
+
+### 2. Linux (Ubuntu / Debian / WSL)
+
+Buka Terminal, lalu jalankan:
+
+```bash
+# 1. Install Git & curl
+sudo apt update
+sudo apt install -y git curl
+
+# 2. Install Node.js LTS (contoh v20.x via NodeSource) & npm
+curl -fsSL [https://deb.nodesource.com/setup_20.x](https://deb.nodesource.com/setup_20.x) | sudo -E bash -
+sudo apt install -y nodejs
+
+# 3. Verifikasi
+git --version && node -v && npm -v
+```
+
+> **Catatan (Alternatif pakai `nvm`):** Jika Anda menggunakan beberapa versi Node.js di Linux/WSL, gunakan **nvm**:
+> ```bash
+> curl -o- [https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh](https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh) | bash
+> source ~/.bashrc
+> nvm install --lts
+> ```
+
+---
+
+### 3. macOS
+
+**Opsi A — Menggunakan Installer Resmi:**
+1. Unduh **Node.js LTS (`.pkg`)** dari [nodejs.org](https://nodejs.org/) lalu pasang seperti aplikasi macOS biasa.
+2. Untuk Git, jalankan perintah ini di Terminal agar Command Line Tools (termasuk Git) terpasang:
+   ```bash
+   xcode-select --install
+   ```
+
+**Opsi B — Menggunakan Homebrew (Jika Sudah Punya `brew`):**
+```bash
+brew install git node
+git --version && node -v && npm -v
+```
+
+---
+
+### 4. Instalasi Vercel CLI (Untuk Menjalankan `/api/chat` di Lokal)
+
+Aplikasi ini membutuhkan **Vercel CLI** agar fungsi serverless `api/chat.js` berjalan secara lokal saat Anda menjalankan `npx vercel dev`.
+
+- **Cara Cepat (Tanpa Install Global):** Langsung jalankan `npx vercel dev` di dalam folder proyek. Saat pertama kali dijalankan, terminal akan meminta konfirmasi untuk mengunduh paket `vercel` sementara.
+- **Cara Permanen (Install Global):**
+  ```bash
+  npm install -g vercel
+  ```
+  *(Di Linux/macOS jika muncul error permission `EACCES`, gunakan `sudo npm install -g vercel`.)*
+- **Login & Hubungkan Proyek Pertama Kali:**
+  ```bash
+  vercel login
+  vercel link
+  ```
+  Ikuti instruksi di browser/terminal untuk masuk ke akun Vercel dan menautkan folder `BotChat` ke proyek Vercel Anda.
+
+### 5. Verifikasi Dependensi Proyek
+
+Setelah Anda masuk ke folder proyek (`cd BotChat`), jalankan perintah berikut jika terdapat dependensi di `package.json`:
+
+```bash
+npm install
+```
+
+*(Saat ini proyek menggunakan React & Leaflet via CDN di `index.html`, serta Node.js bawaan di `api/chat.js` dan `tests/eval.mjs`, jadi `npm install` akan berjalan cepat.)*
+
+---
+
 ## 💻 Persyaratan Sistem
 
 | Kebutuhan | Keterangan |
@@ -168,31 +278,65 @@ BotChat/
 | Operating System | Windows, Linux, atau macOS |
 | Browser | Google Chrome, Mozilla Firefox, atau Microsoft Edge |
 | Node.js & NPM | Dibutuhkan untuk `vercel dev` dan `tests/eval.mjs` |
-| Akun OpenRouter | Untuk membuat API Key (`sk-or-v1-...`) |
-| Akun Vercel | Untuk deployment hosting dan Serverless Function |
+| Akun OpenRouter | Gratis (tanpa kartu kredit untuk model `:free`) untuk membuat API Key (`sk-or-v1-...`) |
+| Akun Vercel | Gratis (tier Hobby) untuk deployment hosting dan Serverless Function |
 
 ---
 
-## 🔐 Instalasi & Konfigurasi OpenRouter
+## 🔑 Cara Mendapatkan API Key OpenRouter
 
-Aplikasi **tidak lagi menyimpan API key di sisi frontend**. Seluruh permintaan ke OpenRouter dikirim melalui endpoint backend **`/api/chat`** (`api/chat.js`).
+Model berlabel **`:free`** di OpenRouter dapat digunakan **tanpa kartu kredit** (saldo `$0`). Ikuti langkah berikut:
+
+1. **Buat / Login Akun:** Buka [openrouter.ai](https://openrouter.ai/), klik **Sign In**, lalu masuk menggunakan akun Google, GitHub, atau email Anda.
+2. **Buka Halaman API Keys:** Buka langsung [openrouter.ai/keys](https://openrouter.ai/keys) (atau klik ikon profil Anda di pojok kanan atas → pilih **Keys** / **API Keys** di sidebar workspace).
+3. **Buat Kunci Baru:** Klik tombol **Create Key** (atau **Create**).
+   - **Name:** Beri nama deskriptif, misalnya `aceng-nesa-lokal` atau `aceng-nesa-vercel`.
+   - **Credit Limit (opsional):** Biarkan kosong jika hanya memakai model `:free`, atau isi batas tertentu untuk keamanan.
+   - **Expiration (opsional):** Pilih masa berlaku jika key hanya dipakai sementara.
+4. **Salin API Key Segera:** Klik **Create**, lalu langsung salin kunci yang diawali **`sk-or-v1-...`**. OpenRouter **hanya menampilkan kunci lengkap satu kali**—jika tertutup sebelum disalin, buat kunci baru.
+5. *(Opsional)* Buat **1 kunci cadangan** (`OPENROUTER_API_KEY_2`) jika ingin memakai fitur *failover* otomatis saat kunci utama terkena *rate limit* (`HTTP 429`).
+
+### Menyesuaikan Model OpenRouter
+
+Daftar model gratis yang aktif dapat berubah sewaktu-waktu. Untuk mengecek model yang tersedia:
+1. Buka [openrouter.ai/models](https://openrouter.ai/models) dan filter harga **Free** (`:free`), atau lihat router otomatis [openrouter.ai/openrouter/free](https://openrouter.ai/openrouter/free).
+2. Pastikan selalu menyertakan akhiran **`:free`** pada ID model (contoh: `prime-intellect/intellect-4:free`) agar permintaan tidak dikenakan biaya kredit.
+3. Ganti nilai `OPENROUTER_MODEL` di `.env` (lokal) atau di **Environment Variables** Vercel sesuai ID model pilihan Anda.
+
+> **Peringatan Keamanan:** Jangan pernah menempelkan API key langsung ke file `.js`/`.html` lalu melakukan `git push` ke GitHub publik. OpenRouter memindai kunci yang bocor di GitHub dan bisa menonaktifkannya secara otomatis.
+
+---
+
+## 🔐 Instalasi & Konfigurasi OpenRouter (Lokal)
 
 ### 1. Clone & Masuk ke Direktori
 
 ```bash
 git clone https://github.com/galihku25/aceng_nesa.git
-cd BotChat
+cd aceng_nesa
 ```
+*(Jika folder hasil clone Anda bernama `BotChat`, sesuaikan dengan `cd BotChat`.)*
 
-### 2. Dapatkan API Key OpenRouter
+### 2. Pilih Metode Memasukkan API Key untuk Percobaan Lokal
 
-1. Masuk ke dashboard [OpenRouter](https://openrouter.ai/).
-2. Buka menu **Keys** → **Create Key**.
-3. Salin API key Anda (`sk-or-v1-...`). Anda juga dapat membuat key ke-2 sebagai cadangan (*failover*).
+Tersedia **dua cara** memasukkan API key saat mencoba proyek secara lokal:
 
-### 3. Buat File `.env` di Root Proyek
+#### Cara A — Input Manual lewat Logo Kunci (Ikon 🔑) di Antarmuka Chatbot
+Cocok untuk **percobaan cepat di browser** tanpa harus menyiapkan file `.env` terlebih dahulu:
+1. Jalankan aplikasi di browser (buka `index.html`, Live Server, atau `npx serve .`).
+2. Buka panel **Ranger AI Chatbot (Mas Aceng)** di pojok layar.
+3. Klik **logo kunci (🔑)** pada bagian header/pengaturan jendela chat.
+4. Tempelkan API key OpenRouter Anda (`sk-or-v1-...`) ke kolom input yang tersedia, lalu simpan.
+5. *(Opsional)* Jika ada pilihan model di menu pengaturan tersebut, pilih model gratis berlabel `:free` (misalnya `prime-intellect/intellect-4:free` atau `openrouter/free`).
+6. Kirim pertanyaan uji (contoh: *"Apa itu Jalur Cinta di Hutan Kota UNESA?"*) untuk memastikan chatbot sudah merespons dari OpenRouter.
 
-Buat file bernama `.env` sejajar dengan `package.json`:
+> **Catatan:** API key yang dimasukkan lewat logo kunci hanya disimpan secara lokal di sisi browser pengguna Anda (untuk pengujian pribadi). Untuk deployment publik ke pengguna umum, **wajib gunakan Cara B + Vercel Environment Variables** agar API key Anda tidak terlihat oleh pengunjung website.
+
+#### Cara B — Menggunakan File `.env` (Direkomendasikan untuk `npx vercel dev` & `tests/eval.mjs`)
+Cocok jika Anda ingin meniru lingkungan server produksi (`api/chat.js`) secara penuh:
+
+1. Buat file bernama `.env` sejajar dengan `package.json` (di root folder proyek).
+2. Isi dengan format berikut (ganti dengan API key asli Anda):
 
 ```env
 OPENROUTER_API_KEY=sk-or-v1-API_KEY_UTAMA_ANDA
@@ -206,9 +350,17 @@ OPENROUTER_MODEL=prime-intellect/intellect-4:free
 | `OPENROUTER_API_KEY_2` | Opsional | API key cadangan jika key utama gagal atau terkena *rate limit*. |
 | `OPENROUTER_MODEL` | Opsional | Model default. Jika dikosongkan, otomatis memakai `prime-intellect/intellect-4:free`. |
 
-> **Penting (Keamanan):** Pastikan file `.env` sudah terdaftar di dalam `.gitignore` agar API key tidak pernah ter-push ke repository GitHub publik.
+3. Pastikan file `.env` terdaftar di dalam `.gitignore` agar **tidak ikut ter-push** ke GitHub:
 
-### 4. Mekanisme Fallback di `api/chat.js`
+```text
+.env
+.env*
+!.env.example
+.vercel/
+tests/hasil-pengujian.csv
+```
+
+### 3. Mekanisme Fallback di `api/chat.js`
 
 Endpoint `POST /api/chat` menerima body `{ model, messages }` dan menjalankan percobaan berurutan:
 1. Mencoba model yang diminta (atau `OPENROUTER_MODEL`).
@@ -224,7 +376,7 @@ Endpoint `POST /api/chat` menerima body `{ model, messages }` dan menjalankan pe
 
 ### Metode 1: Mode Lengkap Lokal (Frontend + `/api/chat`) — Direkomendasikan
 
-Gunakan **Vercel CLI** agar endpoint Serverless Function `api/chat.js` ikut berjalan di komputer lokal:
+Gunakan **Vercel CLI** agar endpoint Serverless Function `api/chat.js` ikut berjalan di komputer lokal menggunakan file `.env` Anda:
 
 ```bash
 npx vercel dev
@@ -232,7 +384,7 @@ npx vercel dev
 
 Setelah siap, buka `http://localhost:3000` di browser.
 
-### Metode 2: Mode Statis Saja (`npx serve .`)
+### Metode 2: Mode Statis Saja (`npx serve .` / Live Server)
 
 ```bash
 npm start
@@ -240,20 +392,30 @@ npm start
 npm run dev
 ```
 
-> **Catatan:** Perintah `npx serve .` (atau ekstensi *Live Server*) hanya melayani file statis (`index.html`, `img/`) dan **tidak menjalankan** `api/chat.js`. Pada mode ini, chatbot akan menggunakan fallback lokal.
+> **Catatan:** Perintah `npx serve .` atau ekstensi *Live Server* hanya melayani file statis (`index.html`, `img/`) dan **tidak menjalankan** `api/chat.js`. Jika ingin menguji chatbot AI pada mode ini, masukkan API key secara manual melalui **logo kunci (🔑)** di jendela chatbot; jika kosong, chatbot otomatis memakai fallback pengetahuan lokal (`forestKnowledge.js`).
 
 ---
 
-## ☁️ Deployment ke Vercel
+## ☁️ Deployment & Upload `.env` ke Vercel
 
-1. Push proyek ke repository GitHub (pastikan `.env` tidak ikut ter-push).
-2. Hubungkan repository ke dashboard **Vercel**.
-3. Buka proyek Anda di Vercel → sidebar **Environment Variables**.
-4. Tambahkan variabel satu per satu **atau** klik **Import .env** di pojok kiri bawah modal untuk mengunggah isi file `.env` Anda.
-5. Pastikan **Type** diatur ke **Secret** untuk API key, dan centang environment (**Production**, **Preview**, **Development**).
-6. Klik **Save**.
-7. Buka menu **Deployments** → klik ikon titik tiga (**...**) pada deployment terbaru → pilih **Redeploy** agar Environment Variables baru aktif.
-8. Pantau aktivitas dan log evaluasi API di menu **Logs** dengan kata kunci filter `CHAT_EVAL_LOG`.
+Saat mempublikasikan proyek ke Vercel, file `.env` **tidak di-push ke GitHub**, melainkan diunggah/diimpor langsung ke menu **Environment Variables** di dashboard Vercel.
+
+1. **Push Proyek ke GitHub:** Pastikan `.env`, `.vercel/`, dan `node_modules/` tidak muncul di `git status` sebelum melakukan `git push`.
+2. **Import Repository ke Vercel:**
+   - Login ke [vercel.com](https://vercel.com/), klik **Add New…** → **Project**.
+   - Pilih repository GitHub `aceng_nesa` → klik **Import**.
+3. **Masukkan API Key via Upload / Import `.env`:**
+   - Di halaman konfigurasi proyek (atau untuk proyek yang sudah ada: buka proyek → **Settings** → **Environment Variables**).
+   - Klik tombol **Import .env** (di pojok kiri bawah modal Environment Variables) lalu pilih file `.env` dari komputer Anda.
+   - *(Alternatif manual:)* Tambahkan satu per satu variabel `OPENROUTER_API_KEY`, `OPENROUTER_API_KEY_2` (opsional), dan `OPENROUTER_MODEL`.
+   - Pastikan tipe/visibilitas untuk API key diatur sebagai **Secret / Sensitive**, dan centang environment **Production**, **Preview**, serta **Development**.
+   - Klik **Save**.
+4. **Redeploy agar Variabel Aktif:**
+   - Buka menu **Deployments**.
+   - Klik ikon titik tiga (**...**) pada deployment terbaru → pilih **Redeploy** (pastikan perubahan Environment Variables ikut dimuat).
+5. **Verifikasi & Monitoring:**
+   - Buka URL produksi (`https://acengnesa.vercel.app`) dan uji kirim pesan ke Ranger AI Chatbot tanpa perlu mengisi logo kunci.
+   - Pantau aktivitas dan log evaluasi API di dashboard Vercel → menu **Logs** dengan filter kata kunci `CHAT_EVAL_LOG`.
 
 ---
 
@@ -322,7 +484,7 @@ TARGET_URL=http://localhost:3000/api/chat node tests/eval.mjs
 
 ### `src/data/forestKnowledge.js`
 
-Berisi basis pengetahuan lokal (flora, fauna, Jalur Cinta, fasilitas, dan konservasi) yang digunakan sebagai fallback ketika endpoint `/api/chat` tidak dapat dijangkau.
+Berisi basis pengetahuan lokal (flora, fauna, Jalur Cinta, fasilitas, dan konservasi) yang digunakan sebagai fallback ketika endpoint `/api/chat` tidak dapat dijangkau atau API key belum diatur.
 
 ---
 
@@ -356,11 +518,13 @@ flowchart TD
 
 | Permasalahan | Kemungkinan Penyebab | Solusi |
 |---|---|---|
-| `OPENROUTER_API_KEY belum diatur` (HTTP 500) | File `.env` belum dibuat atau Environment Variables Vercel belum disimpan/di-redeploy. | Isi `.env` (lokal) atau **Environment Variables** di Vercel, lalu lakukan **Redeploy**. |
-| Chatbot selalu jatuh ke fallback lokal saat uji lokal | Menjalankan `npm start` (`npx serve .`) atau Live Server. | Gunakan `npx vercel dev` agar `api/chat.js` ikut berjalan. |
+| `OPENROUTER_API_KEY belum diatur` (HTTP 500) | File `.env` belum dibuat atau Environment Variables Vercel belum disimpan/di-redeploy. | Isi `.env` (lokal) atau import `.env` di **Environment Variables** Vercel, lalu klik **Redeploy**. |
+| Chatbot selalu jatuh ke fallback lokal saat uji lokal | Menjalankan `npm start` (`npx serve .`) atau Live Server tanpa API key di logo kunci. | Jalankan `npx vercel dev`, atau masukkan API key secara manual lewat **logo kunci (🔑)** di jendela chat. |
+| Error `401 Unauthorized` dari OpenRouter | API key salah salin, sudah dihapus, atau kedaluwarsa. | Buat key baru di [openrouter.ai/keys](https://openrouter.ai/keys), perbarui `.env` / logo kunci / Vercel, lalu redeploy. |
+| Error `402 Payment Required` | Model yang dipilih tidak berlabel `:free` atau saldo akun minus. | Pastikan ID model memakai akhiran `:free` (mis. `openrouter/free` atau `prime-intellect/intellect-4:free`). |
+| Error `429 Too Many Requests` | Melebihi batas request per menit/hari model gratis. | Tunggu sebentar, isi `OPENROUTER_API_KEY_2`, atau ganti ke model `:free` lain. |
 | Latensi klien jauh lebih tinggi dari `llm_latency_ms` | Terjadi *retry* atau *timeout* pada model gratis OpenRouter (`attempts > 1`). | Cek log `CHAT_EVAL_LOG`, pastikan key valid, atau perbarui urutan `FALLBACK_MODELS`. |
 | `TARGET_URL=...` error di PowerShell | Sintaks Bash tidak didukung di Windows PowerShell. | Gunakan `$env:TARGET_URL="http://localhost:3000/api/chat"; node tests/eval.mjs`. |
-| Error Rate 100% di Vercel Observability | API key salah, `package.json` tidak memiliki `"type": "module"`, atau belum *redeploy*. | Cek menu **Logs** di dashboard Vercel untuk melihat kode status pasti (`401`, `404`, `429`). |
 | Peta / GPS tidak muncul | Koneksi internet terputus atau izin lokasi diblokir browser. | Periksa jaringan dan aktifkan izin lokasi di pengaturan browser. |
 
 ---
@@ -383,6 +547,8 @@ flowchart TD
 | Leaflet | https://leafletjs.com/ |
 | OpenStreetMap | https://www.openstreetmap.org/ |
 | OpenRouter API | https://openrouter.ai/docs |
+| OpenRouter API Keys | https://openrouter.ai/keys |
+| OpenRouter Free Models | https://openrouter.ai/openrouter/free |
 | Vercel Serverless Functions | https://vercel.com/docs/functions |
 | Tailwind CSS | https://tailwindcss.com/docs |
 
