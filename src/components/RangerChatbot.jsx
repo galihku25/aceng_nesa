@@ -1,7 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 
 const DEFAULT_OPENROUTER_API_KEY = '';
-const DEFAULT_OPENROUTER_MODEL = 'openrouter/free';
+const DEFAULT_OPENROUTER_MODEL = 'prime-intellect/intellect-4:free';
+
+const FALLBACK_FREE_MODELS = [
+  'prime-intellect/intellect-4:free',
+  'openrouter/free'
+];
 
 const DEPRECATED_MODELS = new Set([
   'baidu/ernie-5.5-flash-preview:free',
@@ -51,7 +56,6 @@ export default function RangerChatbot({
   const [isMinimized, setIsMinimized] = useState(false);
   const [speakingMessageId, setSpeakingMessageId] = useState(null);
 
-  // OpenRouter API States
   const [apiKey, setApiKey] = useState(() =>
     typeof window !== 'undefined'
       ? (localStorage.getItem('openrouter_api_key') ?? DEFAULT_OPENROUTER_API_KEY)
@@ -66,14 +70,12 @@ export default function RangerChatbot({
 
   const streamEndRef = useRef(null);
 
-  // Auto-scroll ke pesan terbaru
   useEffect(() => {
     if (streamEndRef.current) {
       streamEndRef.current.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages, isTyping]);
 
-  // Sapaan kontekstual saat pengguna memilih pin di peta
   useEffect(() => {
     if (activePin) {
       const pinGreeting = {
@@ -86,7 +88,6 @@ export default function RangerChatbot({
     }
   }, [activePin]);
 
-  // Sinkronisasi data flora, fauna, dan fasilitas dari peta
   const buildEcosystemContext = () => {
     if (Array.isArray(locations) && locations.length > 0) {
       const floraList = locations
@@ -115,7 +116,6 @@ FASILITAS UTAMA:
 - Lab Merdeka Belajar Lingkungan (#FS-01), Gazebo Edukasi Lingkungan (#FS-02), Portal Masuk Selatan Hutan Kota (#FS-03), Danau Goresan UNESA, Pagupon Burung Dara (Columba livia), Kolam Ikan, Monumen Pancasila, Tempat Rehat, dan Outdoor GYM.`;
   };
 
-  // Kirim pesan (Proxy /api/chat atau Key Pribadi + Fallback otomatis ke openrouter/free & lokal)
   const handleSendMessage = async (textToSend) => {
     const query = (textToSend || inputText).trim();
     if (!query) return;
@@ -176,7 +176,7 @@ FORMAT JAWABAN:
 
     const candidateModels = [
       (model || DEFAULT_OPENROUTER_MODEL).trim(),
-      'openrouter/free'
+      ...FALLBACK_FREE_MODELS
     ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 
     let reply = null;
@@ -246,10 +246,8 @@ FORMAT JAWABAN:
     setIsTyping(false);
   };
 
-  // Text-to-speech
   const handleSpeak = (msgId, text) => {
     if (!window.speechSynthesis) return;
-
     if (speakingMessageId === msgId) {
       window.speechSynthesis.cancel();
       setSpeakingMessageId(null);
@@ -278,7 +276,6 @@ FORMAT JAWABAN:
     ]);
   };
 
-  // Parser inline Markdown
   const renderInlineMarkdown = (text, keyPrefix = 'in') => {
     const tokenRegex = /(\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
     const parts = text.split(tokenRegex);
@@ -286,32 +283,17 @@ FORMAT JAWABAN:
     return parts.map((part, i) => {
       if (!part) return null;
       if (part.startsWith('***') && part.endsWith('***') && part.length > 6) {
-        return (
-          <strong key={`${keyPrefix}-${i}`} className="font-bold italic text-primary">
-            {part.slice(3, -3)}
-          </strong>
-        );
+        return <strong key={`${keyPrefix}-${i}`} className="font-bold italic text-primary">{part.slice(3, -3)}</strong>;
       }
       if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-        return (
-          <strong key={`${keyPrefix}-${i}`} className="font-semibold text-primary">
-            {part.slice(2, -2)}
-          </strong>
-        );
+        return <strong key={`${keyPrefix}-${i}`} className="font-semibold text-primary">{part.slice(2, -2)}</strong>;
       }
       if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-        return (
-          <em key={`${keyPrefix}-${i}`} className="italic text-on-surface/95">
-            {part.slice(1, -1)}
-          </em>
-        );
+        return <em key={`${keyPrefix}-${i}`} className="italic text-on-surface/95">{part.slice(1, -1)}</em>;
       }
       if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
         return (
-          <code
-            key={`${keyPrefix}-${i}`}
-            className="px-1 py-0.5 rounded bg-surface-container-highest text-secondary font-mono text-[11px]"
-          >
+          <code key={`${keyPrefix}-${i}`} className="px-1 py-0.5 rounded bg-surface-container-highest text-secondary font-mono text-[11px]">
             {part.slice(1, -1)}
           </code>
         );
@@ -320,7 +302,6 @@ FORMAT JAWABAN:
     });
   };
 
-  // Parser blok Markdown
   const renderFormattedText = (text) => {
     if (!text) return null;
     return text.split('\n').map((rawLine, idx) => {
@@ -356,11 +337,7 @@ FORMAT JAWABAN:
         );
       }
 
-      return (
-        <p key={idx} className="my-0.5 leading-relaxed">
-          {renderInlineMarkdown(rawLine, `p-${idx}`)}
-        </p>
-      );
+      return <p key={idx} className="my-0.5 leading-relaxed">{renderInlineMarkdown(rawLine, `p-${idx}`)}</p>;
     });
   };
 
@@ -397,7 +374,6 @@ FORMAT JAWABAN:
           </div>
         </div>
 
-        {/* Kontrol Header */}
         <div className="flex items-center gap-1 text-on-surface-variant">
           <button
             onClick={() => setShowSettings(!showSettings)}
@@ -436,7 +412,6 @@ FORMAT JAWABAN:
 
       {!isMinimized && (
         <>
-          {/* Panel Konfigurasi OpenRouter */}
           {showSettings && (
             <div className="p-3 bg-surface-container-lowest/95 border-b border-white/5 space-y-2.5 text-left animate-fadeIn">
               <div className="flex items-center justify-between">
@@ -456,7 +431,7 @@ FORMAT JAWABAN:
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] text-on-surface-variant font-medium">API Key Pribadi (opsional):</label>
+                <label className="text-[10px] text-on-surface-variant font-medium">API Key Pribadi (kosong = pakai 2 key server):</label>
                 <input
                   type="password"
                   value={tempKey}
@@ -467,18 +442,18 @@ FORMAT JAWABAN:
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] text-on-surface-variant font-medium">Model AI (atau ketik slug lain):</label>
+                <label className="text-[10px] text-on-surface-variant font-medium">Model AI (preset atau ketik slug `:free`):</label>
                 <input
                   type="text"
                   list="openrouter-model-presets"
                   value={tempModel}
                   onChange={(e) => setTempModel(e.target.value)}
-                  placeholder="openrouter/free"
+                  placeholder="prime-intellect/intellect-4:free"
                   className="w-full px-2.5 py-1.5 bg-surface-container rounded-lg text-[10.5px] text-on-surface border border-white/10 focus:outline-none focus:ring-1 focus:ring-primary"
                 />
                 <datalist id="openrouter-model-presets">
-                  <option value="openrouter/free">Otomatis: Free Models Router (Gratis)</option>
-                  <option value="openai/gpt-4o-mini">OpenAI: GPT-4o Mini (Berbayar)</option>
+                  <option value="prime-intellect/intellect-4:free">Prime Intellect: INTELLECT-4 (Gratis)</option>
+                  <option value="openrouter/free">Otomatis: OpenRouter Free Router (Gratis)</option>
                 </datalist>
               </div>
 
@@ -486,7 +461,7 @@ FORMAT JAWABAN:
                 <div className="text-[9.5px] text-on-surface-variant">
                   {keySavedFeedback
                     ? <span className="text-primary font-bold animate-pulse">✓ Pengaturan tersimpan!</span>
-                    : (apiKey ? '✅ Key pribadi aktif di browser' : 'ℹ️ Kosong = Pakai proxy server /api/chat')}
+                    : (apiKey ? '✅ Key pribadi aktif di browser' : 'ℹ️ Kosong = Pakai 2 key di server /api/chat')}
                 </div>
                 <div className="flex items-center gap-1.5">
                   {apiKey && (
@@ -531,31 +506,21 @@ FORMAT JAWABAN:
             </div>
           )}
 
-          {/* Banner Konteks Pin Aktif */}
           {activePin && (
             <div className="px-3 py-1.5 bg-surface-container-lowest/80 flex items-center justify-between text-on-surface-variant border-b border-white/5 shrink-0 text-left">
               <div className="flex items-center gap-1.5 text-xs truncate">
                 <span className="material-symbols-outlined text-[15px] text-primary">pin_drop</span>
-                <span className="truncate">
-                  Konteks: <strong className="text-on-surface">{activePin.name}</strong>
-                </span>
+                <span className="truncate">Konteks: <strong className="text-on-surface">{activePin.name}</strong></span>
               </div>
-              <button
-                onClick={onClearActivePin}
-                className="text-[10.5px] text-primary hover:underline ml-2 whitespace-nowrap"
-              >
+              <button onClick={onClearActivePin} className="text-[10.5px] text-primary hover:underline ml-2 whitespace-nowrap">
                 Lepas Konteks
               </button>
             </div>
           )}
 
-          {/* Aliran Pesan */}
           <div className="flex-1 overflow-y-auto p-3.5 space-y-3 font-body-sm text-[12.5px] text-left">
             {messages.map(msg => (
-              <div
-                key={msg.id}
-                className={`flex items-start gap-2 ${msg.sender === 'user' ? 'justify-end' : ''}`}
-              >
+              <div key={msg.id} className={`flex items-start gap-2 ${msg.sender === 'user' ? 'justify-end' : ''}`}>
                 {msg.sender === 'ai' && (
                   <div className="w-6 h-6 rounded-lg bg-primary/20 text-primary flex items-center justify-center shrink-0 mt-0.5 border border-primary/20">
                     <span className="material-symbols-outlined text-[14px]">eco</span>
@@ -579,9 +544,7 @@ FORMAT JAWABAN:
                       <div className="flex items-center gap-1">
                         <button
                           onClick={() => handleSpeak(msg.id, msg.text)}
-                          className={`hover:text-primary transition-colors ${
-                            speakingMessageId === msg.id ? 'text-secondary animate-pulse' : ''
-                          }`}
+                          className={`hover:text-primary transition-colors ${speakingMessageId === msg.id ? 'text-secondary animate-pulse' : ''}`}
                           title="Dengarkan Suara"
                         >
                           <span className="material-symbols-outlined text-[14px]">
@@ -625,7 +588,6 @@ FORMAT JAWABAN:
             <div ref={streamEndRef} />
           </div>
 
-          {/* Quick Suggestions */}
           <div className="px-3 py-1.5 bg-surface-container-lowest/60 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 border-t border-white/5">
             {quickSuggestions.map((item, idx) => (
               <button
@@ -638,7 +600,6 @@ FORMAT JAWABAN:
             ))}
           </div>
 
-          {/* Form Input */}
           <div className="p-2.5 bg-surface-container-highest/80 border-t border-white/5 shrink-0">
             <form
               onSubmit={(e) => {

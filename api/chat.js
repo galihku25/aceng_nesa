@@ -1,58 +1,86 @@
-// api/chat.js — Vercel Serverless Proxy untuk OpenRouter API
+// api/chat.js — Vercel Serverless Function (Node.js ESM)
+const DEFAULT_MODEL = (process.env.OPENROUTER_MODEL || 'prime-intellect/intellect-4:free').trim();
+const FALLBACK_MODELS = [
+  'prime-intellect/intellect-4:free',
+  'openrouter/free'
+];
+
 export default async function handler(req, res) {
-  // Izinkan hanya metode POST
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    return res.status(405).json({ error: { message: 'Method Not Allowed. Gunakan POST.' } });
+    return res.status(405).json({ error: { message: 'Method not allowed. Use POST.' } });
   }
 
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
+  const apiKeys = [
+    process.env.OPENROUTER_API_KEY,
+    process.env.OPENROUTER_API_KEY_2
+  ]
+    .map(k => (k || '').trim())
+    .filter(Boolean);
+
+  if (apiKeys.length === 0) {
     return res.status(500).json({
-      error: { message: 'OPENROUTER_API_KEY belum diatur di Environment Variables Vercel / .env.' }
+      error: { message: 'OPENROUTER_API_KEY belum diatur di Environment Variables Vercel.' }
     });
   }
 
-  try {
-    const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
-    const { model, messages } = body;
+  const { model, messages } = req.body || {};
+  if (!Array.isArray(messages) || messages.length === 0) {
+    return res.status(400).json({ error: { message: 'Parameter messages tidak valid.' } });
+  }
 
-    if (!Array.isArray(messages) || messages.length === 0) {
-      return res.status(400).json({
-        error: { message: 'Parameter messages tidak valid atau kosong.' }
-      });
-    }
+  const candidateModels = [
+    (model || DEFAULT_MODEL).trim(),
+    DEFAULT_MODEL,
+    ...FALLBACK_MODELS
+  ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 
-    const selectedModel = model || process.env.OPENROUTER_MODEL || 'baidu/ernie-5.5-flash-preview:free';
+  let lastStatus = 502;
+  let lastErrorMessage = 'Semua kombinasi API key dan model gagal merespons.';
 
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'HTTP-Referer': req.headers.origin || req.headers.referer || '',
-        'X-Title': 'A.C.E.N.G-NESA (Mas Aceng AI)',
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: selectedModel,
-        messages
-      })
-    });
+  for (const candidateModel of candidateModels) {
+    for (let i = 0; i < apiKeys.length; i++) {
+      try {
+        const upstream = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${apiKeys[i]}`,
+            'HTTP-Referer': req.headers.origin || req.headers.referer || 'https://aceng-nesa.vercel.app',
+            'X-Title': 'A.C.E.N.G-NESA (Mas Aceng AI)'
+          },
+          body: JSON.stringify({
+            model: candidateModel,
+            messages
+          })
+        });
 
-    const data = await response.json().catch(() => ({}));
+        const data = await upstream.json().catch(() => ({}));
 
-    if (!response.ok) {
-      return res.status(response.status).json({
-        error: {
-          message: data?.error?.message || `OpenRouter error (HTTP ${response.status})`
+        if (upstream.ok && data.choices?.[0]?.message?.content) {
+          return res.status(200).json({
+            ...data,
+            model: data.model || candidateModel
+          });
         }
-      });
-    }
 
-    return res.status(200).json(data);
-  } catch (err) {
-    return res.status(500).json({
-      error: { message: err?.message || 'Terjadi kesalahan internal pada proxy /api/chat.' }
-    });
+        lastStatus = upstream.status || 502;
+        lastErrorMessage = data.error?.message || `HTTP ${lastStatus}`;
+      } catch (err) {
+        lastStatus = 502;
+        lastErrorMessage = err.message || 'Gagal menghubungi OpenRouter.';
+      }
+    }
   }
+
+  return res.status(lastStatus).json({
+    error: { message: lastErrorMessage }
+  });
 }

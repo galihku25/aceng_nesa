@@ -153,16 +153,29 @@
   <script type="text/babel">
     const { useState, useEffect, useRef, useMemo, useCallback } = React;
 
-    // Default OpenRouter API Key (Catatan: jangan unggah key asli ke repositori GitHub publik)
+    // Default OpenRouter API Key (biarkan kosong agar memakai /api/chat di Vercel)
     const DEFAULT_OPENROUTER_API_KEY = '';
-    const DEFAULT_OPENROUTER_MODEL = 'openrouter/free';
-    const FREE_MODEL_FALLBACKS = [
-      'openrouter/free',
-      'google/gemma-4-31b-it:free',
-      'google/gemma-4-26b-a4b-it:free',
-      'nvidia/nemotron-3.5-lightning:free',
-      'nvidia/nemotron-3-ultra-550b-a55b:free'
+    const DEFAULT_OPENROUTER_MODEL = 'prime-intellect/intellect-4:free';
+
+    const FALLBACK_FREE_MODELS = [
+      'prime-intellect/intellect-4:free',
+      'openrouter/free'
     ];
+
+    const DEPRECATED_MODELS = new Set([
+      'baidu/ernie-5.5-flash-preview:free',
+      'google/gemini-2.5-flash'
+    ]);
+
+    function getInitialModel() {
+      if (typeof window === 'undefined') return DEFAULT_OPENROUTER_MODEL;
+      const saved = (localStorage.getItem('openrouter_model') || '').trim();
+      if (!saved || DEPRECATED_MODELS.has(saved)) {
+        localStorage.setItem('openrouter_model', DEFAULT_OPENROUTER_MODEL);
+        return DEFAULT_OPENROUTER_MODEL;
+      }
+      return saved;
+    }
 
     function cleanTextForSpeech(rawText) {
       if (!rawText) return '';
@@ -1335,20 +1348,6 @@
       }
     ];
 
-    const jalurCintaCoordinates = [
-      [-7.300880, 112.670979],
-      [-7.300520, 112.670619],
-      [-7.300070, 112.670439],
-      [-7.299665, 112.670619],
-      [-7.299440, 112.670934],
-      [-7.299620, 112.671114],
-      [-7.299440, 112.671339],
-      [-7.299665, 112.671699],
-      [-7.300070, 112.671834],
-      [-7.300520, 112.671519],
-      [-7.300880, 112.670979]
-    ];
-
     // =========================================================================
     // 2. BASIS PENGETAHUAN CHATBOT AI RANGER
     // =========================================================================
@@ -1438,7 +1437,7 @@
     }
 
     // =========================================================================
-    // HELPER IKON SVG SATWA & FASILITAS (TERPADU)
+    // HELPER IKON SVG SATWA & FASILITAS
     // =========================================================================
     const ANIMAL_SVG_PATHS = {
       poultry: 'M12.5 3c-.6 0-1.1.3-1.4.8-.4-.2-.9-.2-1.3.1-.5.3-.7.8-.7 1.3-.5.2-.9.7-.9 1.3 0 .5.3 1 .7 1.2l.4 2.1c-1.8.4-3.3 1.8-3.8 3.6-.1.3-.1.6-.1.9H4c-.6 0-1 .4-1 1v.5c0 .3.2.5.5.5h2c.3 1.4 1.1 2.7 2.3 3.5L7 21h2l.6-1.6c.5.1.9.1 1.4.1h1l.6 1.5h2l-.7-1.9c1.9-.9 3.2-2.7 3.5-4.9l2.1-1.3c.3-.2.5-.6.4-1-.1-.4-.5-.6-.9-.6h-1.8c-.2-.9-.7-1.7-1.4-2.3l.3-1.6c.5-.2.9-.7.9-1.3 0-.8-.7-1.5-1.5-1.5h-.2c-.3-.9-1.1-1.6-2.1-1.6zm1.5 5a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6z',
@@ -2043,7 +2042,7 @@
     }
 
     // =========================================================================
-    // 6. KOMPONEN CHATBOT AI RANGER (TERHUBUNG KE PROXY /api/chat VERCEL)
+    // 6. KOMPONEN CHATBOT AI RANGER (SINKRON DENGAN /api/chat VERCEL)
     // =========================================================================
     function RangerChatbot({
       isOpen,
@@ -2052,7 +2051,9 @@
       onClearActivePin,
       findBestAnswer,
       quickSuggestions = [],
-      locations = []
+      locations = [],
+      pendingPrompt = '',
+      onConsumePendingPrompt
     }) {
       const [messages, setMessages] = useState([
         {
@@ -2067,17 +2068,13 @@
       const [isMinimized, setIsMinimized] = useState(false);
       const [speakingMessageId, setSpeakingMessageId] = useState(null);
 
-      // OpenRouter API States (kosong = otomatis pakai proxy server /api/chat)
       const [apiKey, setApiKey] = useState(() =>
         typeof window !== 'undefined'
           ? (localStorage.getItem('openrouter_api_key') ?? DEFAULT_OPENROUTER_API_KEY)
           : DEFAULT_OPENROUTER_API_KEY
       );
-      const [model, setModel] = useState(() =>
-        typeof window !== 'undefined'
-          ? (localStorage.getItem('openrouter_model') || DEFAULT_OPENROUTER_MODEL)
-          : DEFAULT_OPENROUTER_MODEL
-      );
+      const [model, setModel] = useState(getInitialModel);
+      const [lastUsedModel, setLastUsedModel] = useState('');
       const [showSettings, setShowSettings] = useState(false);
       const [tempKey, setTempKey] = useState(apiKey);
       const [tempModel, setTempModel] = useState(model);
@@ -2085,14 +2082,12 @@
 
       const streamEndRef = useRef(null);
 
-      // Auto-scroll ke pesan terbaru
       useEffect(() => {
         if (streamEndRef.current) {
           streamEndRef.current.scrollIntoView({ behavior: 'smooth' });
         }
       }, [messages, isTyping]);
 
-      // Saat pengguna mengklik pin baru, chatbot memberikan sapaan kontekstual
       useEffect(() => {
         if (activePin) {
           const pinGreeting = {
@@ -2105,7 +2100,6 @@
         }
       }, [activePin]);
 
-      // Bangun ringkasan data flora, fauna, dan fasilitas secara dinamis dari peta
       const buildEcosystemContext = () => {
         if (Array.isArray(locations) && locations.length > 0) {
           const floraList = locations
@@ -2134,7 +2128,6 @@ FASILITAS UTAMA:
 - Lab Merdeka Belajar Lingkungan (#FS-01), Gazebo Edukasi Lingkungan (#FS-02), Portal Masuk Selatan Hutan Kota (#FS-03), Danau Goresan UNESA, Pagupon Burung Dara (Columba livia), Kolam Ikan, Monumen Pancasila, Tempat Rehat, dan Outdoor GYM.`;
       };
 
-      // Handler kirim pesan (Proxy /api/chat atau Key Pribadi + Fallback Lokal)
       const handleSendMessage = async (textToSend) => {
         const query = (textToSend || inputText).trim();
         if (!query) return;
@@ -2193,28 +2186,51 @@ FORMAT JAWABAN:
           headers['X-Title'] = 'A.C.E.N.G-NESA (Mas Aceng AI)';
         }
 
-        try {
-          const res = await fetch(endpoint, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({
-              model: model || DEFAULT_OPENROUTER_MODEL,
-              messages: [
-                { role: 'system', content: systemPrompt },
-                ...history,
-                { role: 'user', content: query }
-              ]
-            })
-          });
+        const candidateModels = [
+          (model || DEFAULT_OPENROUTER_MODEL).trim(),
+          ...FALLBACK_FREE_MODELS
+        ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 
-          if (!res.ok) {
-            const errBody = await res.json().catch(() => ({}));
-            throw new Error(errBody.error?.message || `HTTP ${res.status}`);
+        let reply = null;
+        let servedBy = '';
+        let lastError = null;
+
+        for (const candidateModel of candidateModels) {
+          try {
+            const res = await fetch(endpoint, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({
+                model: candidateModel,
+                messages: [
+                  { role: 'system', content: systemPrompt },
+                  ...history,
+                  { role: 'user', content: query }
+                ]
+              })
+            });
+
+            if (!res.ok) {
+              const errBody = await res.json().catch(() => ({}));
+              throw new Error(errBody.error?.message || `HTTP ${res.status}`);
+            }
+
+            const data = await res.json();
+            const content = data.choices?.[0]?.message?.content;
+            if (!content) {
+              throw new Error('Respons AI kosong');
+            }
+            reply = content;
+            servedBy = data.model || candidateModel;
+            break;
+          } catch (err) {
+            console.warn(`AI Proxy / OpenRouter (${candidateModel}) issue:`, err);
+            lastError = err;
           }
+        }
 
-          const data = await res.json();
-          const reply = data.choices?.[0]?.message?.content || 'Tidak ada respons dari AI.';
-
+        if (reply) {
+          setLastUsedModel(servedBy);
           setMessages(prev => [
             ...prev,
             {
@@ -2224,8 +2240,7 @@ FORMAT JAWABAN:
               time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             }
           ]);
-        } catch (err) {
-          console.warn('AI Proxy / OpenRouter issue:', err);
+        } else {
           const localFallback = findBestAnswer
             ? findBestAnswer(query, activePin)
             : 'Informasi hutan kampus berhasil ditemukan.';
@@ -2234,19 +2249,26 @@ FORMAT JAWABAN:
             {
               id: `ai-${Date.now()}`,
               sender: 'ai',
-              text: `*(Pemberitahuan: Koneksi AI terkendala: ${err.message} — dialihkan ke basis pengetahuan lokal)*\n\n${localFallback}`,
+              text: `*(Pemberitahuan: Koneksi AI terkendala: ${lastError?.message || 'Semua model gagal merespons'} — dialihkan ke basis pengetahuan lokal)*\n\n${localFallback}`,
               time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             }
           ]);
-        } finally {
-          setIsTyping(false);
         }
+
+        setIsTyping(false);
       };
 
-      // Text-to-speech untuk pesan AI
+      // Kirim otomatis jika ada prompt dari tombol "Tanya Mas Aceng" di PinDetailCard
+      useEffect(() => {
+        if (isOpen && pendingPrompt) {
+          const promptToRun = pendingPrompt;
+          onConsumePendingPrompt?.();
+          handleSendMessage(promptToRun);
+        }
+      }, [isOpen, pendingPrompt]);
+
       const handleSpeak = (msgId, text) => {
         if (!window.speechSynthesis) return;
-
         if (speakingMessageId === msgId) {
           window.speechSynthesis.cancel();
           setSpeakingMessageId(null);
@@ -2275,7 +2297,6 @@ FORMAT JAWABAN:
         ]);
       };
 
-      // Parser inline Markdown: ***bold+italic***, **bold**, *italic*, `code`
       const renderInlineMarkdown = (text, keyPrefix = 'in') => {
         const tokenRegex = /(\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
         const parts = text.split(tokenRegex);
@@ -2283,32 +2304,17 @@ FORMAT JAWABAN:
         return parts.map((part, i) => {
           if (!part) return null;
           if (part.startsWith('***') && part.endsWith('***') && part.length > 6) {
-            return (
-              <strong key={`${keyPrefix}-${i}`} className="font-bold italic text-primary">
-                {part.slice(3, -3)}
-              </strong>
-            );
+            return <strong key={`${keyPrefix}-${i}`} className="font-bold italic text-primary">{part.slice(3, -3)}</strong>;
           }
           if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-            return (
-              <strong key={`${keyPrefix}-${i}`} className="font-semibold text-primary">
-                {part.slice(2, -2)}
-              </strong>
-            );
+            return <strong key={`${keyPrefix}-${i}`} className="font-semibold text-primary">{part.slice(2, -2)}</strong>;
           }
           if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-            return (
-              <em key={`${keyPrefix}-${i}`} className="italic text-on-surface/95">
-                {part.slice(1, -1)}
-              </em>
-            );
+            return <em key={`${keyPrefix}-${i}`} className="italic text-on-surface/95">{part.slice(1, -1)}</em>;
           }
           if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
             return (
-              <code
-                key={`${keyPrefix}-${i}`}
-                className="px-1 py-0.5 rounded bg-surface-container-highest text-secondary font-mono text-[11px]"
-              >
+              <code key={`${keyPrefix}-${i}`} className="px-1 py-0.5 rounded bg-surface-container-highest text-secondary font-mono text-[11px]">
                 {part.slice(1, -1)}
               </code>
             );
@@ -2317,7 +2323,6 @@ FORMAT JAWABAN:
         });
       };
 
-      // Parser blok Markdown: heading, bullet list, numbered list, paragraf
       const renderFormattedText = (text) => {
         if (!text) return null;
         return text.split('\n').map((rawLine, idx) => {
@@ -2353,15 +2358,13 @@ FORMAT JAWABAN:
             );
           }
 
-          return (
-            <p key={idx} className="my-0.5 leading-relaxed">
-              {renderInlineMarkdown(rawLine, `p-${idx}`)}
-            </p>
-          );
+          return <p key={idx} className="my-0.5 leading-relaxed">{renderInlineMarkdown(rawLine, `p-${idx}`)}</p>;
         });
       };
 
       if (!isOpen) return null;
+
+      const displayModelName = ((lastUsedModel || model).split('/')[1] || model).replace(':free', '');
 
       return (
         <div
@@ -2385,16 +2388,13 @@ FORMAT JAWABAN:
                 </span>
                 <span className="font-label-sm text-[10px] text-on-surface-variant flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
-                  <span className="truncate max-w-[155px]">
-                    {apiKey
-                      ? `Key Pribadi • ${(model.split('/')[1] || model).replace(':free', '')}`
-                      : `Server Aman • ${(model.split('/')[1] || model).replace(':free', '')}`}
+                  <span className="truncate max-w-[165px]">
+                    {apiKey ? `Key Pribadi • ${displayModelName}` : `Server Aman • ${displayModelName}`}
                   </span>
                 </span>
               </div>
             </div>
 
-            {/* Kontrol Header */}
             <div className="flex items-center gap-1 text-on-surface-variant">
               <button
                 onClick={() => setShowSettings(!showSettings)}
@@ -2433,7 +2433,6 @@ FORMAT JAWABAN:
 
           {!isMinimized && (
             <>
-              {/* Panel Konfigurasi OpenRouter */}
               {showSettings && (
                 <div className="p-3 bg-surface-container-lowest/95 border-b border-white/5 space-y-2.5 text-left animate-fadeIn">
                   <div className="flex items-center justify-between">
@@ -2442,18 +2441,18 @@ FORMAT JAWABAN:
                       Konfigurasi OpenRouter API
                     </span>
                     <a
-                      href="https://openrouter.ai/keys"
+                      href="https://openrouter.ai/models?max_price=0"
                       target="_blank"
                       rel="noreferrer"
                       className="text-[10px] text-primary hover:underline flex items-center gap-0.5"
                     >
-                      <span>Dapatkan Key</span>
+                      <span>Daftar Model Gratis</span>
                       <span className="material-symbols-outlined text-[11px]">open_in_new</span>
                     </a>
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] text-on-surface-variant font-medium">API Key Pribadi (opsional):</label>
+                    <label className="text-[10px] text-on-surface-variant font-medium">API Key Pribadi (kosong = pakai 2 key server):</label>
                     <input
                       type="password"
                       value={tempKey}
@@ -2464,26 +2463,26 @@ FORMAT JAWABAN:
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] text-on-surface-variant font-medium">Pilihan Model AI:</label>
-                    <select
+                    <label className="text-[10px] text-on-surface-variant font-medium">Model AI (preset atau ketik slug `:free`):</label>
+                    <input
+                      type="text"
+                      list="openrouter-model-presets"
                       value={tempModel}
                       onChange={(e) => setTempModel(e.target.value)}
+                      placeholder="prime-intellect/intellect-4:free"
                       className="w-full px-2.5 py-1.5 bg-surface-container rounded-lg text-[10.5px] text-on-surface border border-white/10 focus:outline-none focus:ring-1 focus:ring-primary"
-                    >
-                      <option value="baidu/ernie-5.5-flash-preview:free">Baidu: ERNIE 5.5 Flash Preview (Gratis)</option>
-                      <option value="google/gemini-2.0-flash-lite:free">Google: Gemini 2.0 Flash Lite (Gratis & Cepat)</option>
-                      <option value="meta-llama/llama-3.3-70b-instruct:free">Meta: Llama 3.3 70B (Gratis & Cerdas)</option>
-                      <option value="deepseek/deepseek-r1:free">DeepSeek: R1 Reasoner (Gratis & Detail)</option>
-                      <option value="google/gemini-2.5-flash">Google: Gemini 2.5 Flash</option>
-                      <option value="openai/gpt-4o-mini">OpenAI: GPT-4o Mini</option>
-                    </select>
+                    />
+                    <datalist id="openrouter-model-presets">
+                      <option value="prime-intellect/intellect-4:free">Prime Intellect: INTELLECT-4 (Gratis)</option>
+                      <option value="openrouter/free">Otomatis: OpenRouter Free Router (Gratis)</option>
+                    </datalist>
                   </div>
 
                   <div className="flex items-center justify-between pt-1">
                     <div className="text-[9.5px] text-on-surface-variant">
                       {keySavedFeedback
                         ? <span className="text-primary font-bold animate-pulse">✓ Pengaturan tersimpan!</span>
-                        : (apiKey ? '✅ Key pribadi aktif di browser' : 'ℹ️ Kosong = Pakai proxy server /api/chat')}
+                        : (apiKey ? '✅ Key pribadi aktif di browser' : 'ℹ️ Kosong = Pakai 2 key di server /api/chat')}
                     </div>
                     <div className="flex items-center gap-1.5">
                       {apiKey && (
@@ -2498,17 +2497,20 @@ FORMAT JAWABAN:
                           }}
                           className="px-2 py-1 bg-surface-container text-error rounded-lg text-[10.5px] hover:bg-surface-container-highest transition-colors"
                         >
-                          Hapus
+                          Hapus Key
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => {
                           const k = tempKey.trim();
+                          const m = tempModel.trim() || DEFAULT_OPENROUTER_MODEL;
                           setApiKey(k);
-                          setModel(tempModel);
+                          setModel(m);
+                          setTempModel(m);
+                          setLastUsedModel('');
                           localStorage.setItem('openrouter_api_key', k);
-                          localStorage.setItem('openrouter_model', tempModel);
+                          localStorage.setItem('openrouter_model', m);
                           setKeySavedFeedback(true);
                           window.showAppToast?.('Pengaturan API disimpan!', 'success');
                           setTimeout(() => {
@@ -2525,31 +2527,21 @@ FORMAT JAWABAN:
                 </div>
               )}
 
-              {/* Banner Konteks Pin Aktif */}
               {activePin && (
                 <div className="px-3 py-1.5 bg-surface-container-lowest/80 flex items-center justify-between text-on-surface-variant border-b border-white/5 shrink-0 text-left">
                   <div className="flex items-center gap-1.5 text-xs truncate">
                     <span className="material-symbols-outlined text-[15px] text-primary">pin_drop</span>
-                    <span className="truncate">
-                      Konteks: <strong className="text-on-surface">{activePin.name}</strong>
-                    </span>
+                    <span className="truncate">Konteks: <strong className="text-on-surface">{activePin.name}</strong></span>
                   </div>
-                  <button
-                    onClick={onClearActivePin}
-                    className="text-[10.5px] text-primary hover:underline ml-2 whitespace-nowrap"
-                  >
+                  <button onClick={onClearActivePin} className="text-[10.5px] text-primary hover:underline ml-2 whitespace-nowrap">
                     Lepas Konteks
                   </button>
                 </div>
               )}
 
-              {/* Aliran Pesan */}
               <div className="flex-1 overflow-y-auto p-3.5 space-y-3 font-body-sm text-[12.5px] text-left">
                 {messages.map(msg => (
-                  <div
-                    key={msg.id}
-                    className={`flex items-start gap-2 ${msg.sender === 'user' ? 'justify-end' : ''}`}
-                  >
+                  <div key={msg.id} className={`flex items-start gap-2 ${msg.sender === 'user' ? 'justify-end' : ''}`}>
                     {msg.sender === 'ai' && (
                       <div className="w-6 h-6 rounded-lg bg-primary/20 text-primary flex items-center justify-center shrink-0 mt-0.5 border border-primary/20">
                         <span className="material-symbols-outlined text-[14px]">eco</span>
@@ -2573,9 +2565,7 @@ FORMAT JAWABAN:
                           <div className="flex items-center gap-1">
                             <button
                               onClick={() => handleSpeak(msg.id, msg.text)}
-                              className={`hover:text-primary transition-colors ${
-                                speakingMessageId === msg.id ? 'text-secondary animate-pulse' : ''
-                              }`}
+                              className={`hover:text-primary transition-colors ${speakingMessageId === msg.id ? 'text-secondary animate-pulse' : ''}`}
                               title="Dengarkan Suara"
                             >
                               <span className="material-symbols-outlined text-[14px]">
@@ -2619,7 +2609,6 @@ FORMAT JAWABAN:
                 <div ref={streamEndRef} />
               </div>
 
-              {/* Quick Suggestions */}
               <div className="px-3 py-1.5 bg-surface-container-lowest/60 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 border-t border-white/5">
                 {quickSuggestions.map((item, idx) => (
                   <button
@@ -2632,7 +2621,6 @@ FORMAT JAWABAN:
                 ))}
               </div>
 
-              {/* Form Input */}
               <div className="p-2.5 bg-surface-container-highest/80 border-t border-white/5 shrink-0">
                 <form
                   onSubmit={(e) => {
@@ -2678,7 +2666,7 @@ FORMAT JAWABAN:
     }
 
     // =========================================================================
-    // 7. FILTER LEGEND & PROXIMITY ALERT & COORDINATE MODAL
+    // 7. FILTER LEGEND, PROXIMITY ALERT, & COORDINATE MODAL
     // =========================================================================
     function FilterLegend({ activeFilter, setActiveFilter, locations = [], onOpenCoordinateModal }) {
       const [collapsed, setCollapsed] = useState(true);
@@ -2814,7 +2802,7 @@ FORMAT JAWABAN:
     }
 
     // =========================================================================
-    // 10. APP ROOT COMPONENT
+    // 8. APP ROOT COMPONENT
     // =========================================================================
     function App() {
       const STORAGE_KEY = 'unesa_forest_locations_v5';
@@ -2850,6 +2838,7 @@ FORMAT JAWABAN:
       const dismissedSpotIdRef = useRef(null);
       const [toasts, setToasts] = useState([]);
       const [isChatOpen, setIsChatOpen] = useState(false);
+      const [pendingChatPrompt, setPendingChatPrompt] = useState('');
       const [isCoordModalOpen, setIsCoordModalOpen] = useState(false);
       const [clickedCoordForNewPin, setClickedCoordForNewPin] = useState(null);
       const [soundscapeActive, setSoundscapeActive] = useState(false);
@@ -2920,6 +2909,11 @@ FORMAT JAWABAN:
         };
       }, [locations]);
 
+      const handleAskRangerFromPin = useCallback((promptText) => {
+        setPendingChatPrompt(promptText);
+        setIsChatOpen(true);
+      }, []);
+
       return (
         <div className="relative w-full h-full overflow-hidden bg-surface text-on-surface font-body-md select-none flex flex-col">
           <Navbar
@@ -2942,7 +2936,7 @@ FORMAT JAWABAN:
             />
             <FilterLegend activeFilter={activeFilter} setActiveFilter={setActiveFilter} locations={locations} onOpenCoordinateModal={() => setIsCoordModalOpen(true)} />
             <ProximityAlert spot={proximitySpot} onViewDetail={(spot) => setSelectedPin(spot)} onDismiss={() => { if (proximitySpot) dismissedSpotIdRef.current = proximitySpot.id; setProximitySpot(null); }} userLocation={userLocation} />
-            <PinDetailCard pin={selectedPin} onClose={() => setSelectedPin(null)} onAskRanger={() => { setIsChatOpen(true); if (window.innerWidth < 1024) setSelectedPin(null); }} userLocation={userLocation} />
+            <PinDetailCard pin={selectedPin} onClose={() => setSelectedPin(null)} onAskRanger={handleAskRangerFromPin} userLocation={userLocation} />
             <RangerChatbot
               isOpen={isChatOpen}
               onClose={() => setIsChatOpen(false)}
@@ -2951,6 +2945,8 @@ FORMAT JAWABAN:
               findBestAnswer={findBestAnswer}
               quickSuggestions={quickSuggestions}
               locations={locations}
+              pendingPrompt={pendingChatPrompt}
+              onConsumePendingPrompt={() => setPendingChatPrompt('')}
             />
             <ToastContainer toasts={toasts} onDismiss={handleDismissToast} />
           </main>
