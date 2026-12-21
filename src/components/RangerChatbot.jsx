@@ -1,7 +1,22 @@
 import React, { useState, useEffect, useRef } from 'react';
 
 const DEFAULT_OPENROUTER_API_KEY = '';
-const DEFAULT_OPENROUTER_MODEL = 'baidu/ernie-5.5-flash-preview:free';
+const DEFAULT_OPENROUTER_MODEL = 'openrouter/free';
+
+const DEPRECATED_MODELS = new Set([
+  'baidu/ernie-5.5-flash-preview:free',
+  'google/gemini-2.5-flash'
+]);
+
+function getInitialModel() {
+  if (typeof window === 'undefined') return DEFAULT_OPENROUTER_MODEL;
+  const saved = (localStorage.getItem('openrouter_model') || '').trim();
+  if (!saved || DEPRECATED_MODELS.has(saved)) {
+    localStorage.setItem('openrouter_model', DEFAULT_OPENROUTER_MODEL);
+    return DEFAULT_OPENROUTER_MODEL;
+  }
+  return saved;
+}
 
 function cleanTextForSpeech(rawText) {
   if (!rawText) return '';
@@ -42,11 +57,8 @@ export default function RangerChatbot({
       ? (localStorage.getItem('openrouter_api_key') ?? DEFAULT_OPENROUTER_API_KEY)
       : DEFAULT_OPENROUTER_API_KEY
   );
-  const [model, setModel] = useState(() =>
-    typeof window !== 'undefined'
-      ? (localStorage.getItem('openrouter_model') || DEFAULT_OPENROUTER_MODEL)
-      : DEFAULT_OPENROUTER_MODEL
-  );
+  const [model, setModel] = useState(getInitialModel);
+  const [lastUsedModel, setLastUsedModel] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [tempKey, setTempKey] = useState(apiKey);
   const [tempModel, setTempModel] = useState(model);
@@ -103,7 +115,7 @@ FASILITAS UTAMA:
 - Lab Merdeka Belajar Lingkungan (#FS-01), Gazebo Edukasi Lingkungan (#FS-02), Portal Masuk Selatan Hutan Kota (#FS-03), Danau Goresan UNESA, Pagupon Burung Dara (Columba livia), Kolam Ikan, Monumen Pancasila, Tempat Rehat, dan Outdoor GYM.`;
   };
 
-  // Kirim pesan (Proxy /api/chat atau Key Pribadi + Fallback Lokal)
+  // Kirim pesan (Proxy /api/chat atau Key Pribadi + Fallback otomatis ke openrouter/free & lokal)
   const handleSendMessage = async (textToSend) => {
     const query = (textToSend || inputText).trim();
     if (!query) return;
@@ -162,28 +174,51 @@ FORMAT JAWABAN:
       headers['X-Title'] = 'A.C.E.N.G-NESA (Mas Aceng AI)';
     }
 
-    try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          model: model || DEFAULT_OPENROUTER_MODEL,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            ...history,
-            { role: 'user', content: query }
-          ]
-        })
-      });
+    const candidateModels = [
+      (model || DEFAULT_OPENROUTER_MODEL).trim(),
+      'openrouter/free'
+    ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => ({}));
-        throw new Error(errBody.error?.message || `HTTP ${res.status}`);
+    let reply = null;
+    let servedBy = '';
+    let lastError = null;
+
+    for (const candidateModel of candidateModels) {
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            model: candidateModel,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              ...history,
+              { role: 'user', content: query }
+            ]
+          })
+        });
+
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          throw new Error(errBody.error?.message || `HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+        const content = data.choices?.[0]?.message?.content;
+        if (!content) {
+          throw new Error('Respons AI kosong');
+        }
+        reply = content;
+        servedBy = data.model || candidateModel;
+        break;
+      } catch (err) {
+        console.warn(`AI Proxy / OpenRouter (${candidateModel}) issue:`, err);
+        lastError = err;
       }
+    }
 
-      const data = await res.json();
-      const reply = data.choices?.[0]?.message?.content || 'Tidak ada respons dari AI.';
-
+    if (reply) {
+      setLastUsedModel(servedBy);
       setMessages(prev => [
         ...prev,
         {
@@ -193,8 +228,7 @@ FORMAT JAWABAN:
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         }
       ]);
-    } catch (err) {
-      console.warn('AI Proxy / OpenRouter issue:', err);
+    } else {
       const localFallback = findBestAnswer
         ? findBestAnswer(query, activePin)
         : 'Informasi hutan kampus berhasil ditemukan.';
@@ -203,13 +237,13 @@ FORMAT JAWABAN:
         {
           id: `ai-${Date.now()}`,
           sender: 'ai',
-          text: `*(Pemberitahuan: Koneksi AI terkendala: ${err.message} — dialihkan ke basis pengetahuan lokal)*\n\n${localFallback}`,
+          text: `*(Pemberitahuan: Koneksi AI terkendala: ${lastError?.message || 'Semua model gagal merespons'} — dialihkan ke basis pengetahuan lokal)*\n\n${localFallback}`,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         }
       ]);
-    } finally {
-      setIsTyping(false);
     }
+
+    setIsTyping(false);
   };
 
   // Text-to-speech
@@ -332,6 +366,8 @@ FORMAT JAWABAN:
 
   if (!isOpen) return null;
 
+  const displayModelName = ((lastUsedModel || model).split('/')[1] || model).replace(':free', '');
+
   return (
     <div
       className={`absolute top-2.5 sm:top-3.5 right-2 sm:right-4 md:right-6 z-40 w-[calc(100%-1rem)] sm:w-[380px] lg:w-[400px] bg-surface-container-high/95 backdrop-blur-2xl rounded-2xl shadow-[0_16px_40px_rgba(0,0,0,0.6)] border border-primary/20 flex flex-col overflow-hidden transition-all duration-300 animate-slideInRight ${
@@ -354,10 +390,8 @@ FORMAT JAWABAN:
             </span>
             <span className="font-label-sm text-[10px] text-on-surface-variant flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
-              <span className="truncate max-w-[150px]">
-                {apiKey
-                  ? `Key Pribadi • ${(model.split('/')[1] || model).replace(':free', '')}`
-                  : `Server Aman • ${(model.split('/')[1] || model).replace(':free', '')}`}
+              <span className="truncate max-w-[165px]">
+                {apiKey ? `Key Pribadi • ${displayModelName}` : `Server Aman • ${displayModelName}`}
               </span>
             </span>
           </div>
@@ -411,12 +445,12 @@ FORMAT JAWABAN:
                   Konfigurasi OpenRouter API
                 </span>
                 <a
-                  href="https://openrouter.ai/keys"
+                  href="https://openrouter.ai/models?max_price=0"
                   target="_blank"
                   rel="noreferrer"
                   className="text-[10px] text-primary hover:underline flex items-center gap-0.5"
                 >
-                  <span>Dapatkan Key</span>
+                  <span>Daftar Model Gratis</span>
                   <span className="material-symbols-outlined text-[11px]">open_in_new</span>
                 </a>
               </div>
@@ -433,19 +467,19 @@ FORMAT JAWABAN:
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] text-on-surface-variant font-medium">Pilihan Model AI:</label>
-                <select
+                <label className="text-[10px] text-on-surface-variant font-medium">Model AI (atau ketik slug lain):</label>
+                <input
+                  type="text"
+                  list="openrouter-model-presets"
                   value={tempModel}
                   onChange={(e) => setTempModel(e.target.value)}
+                  placeholder="openrouter/free"
                   className="w-full px-2.5 py-1.5 bg-surface-container rounded-lg text-[10.5px] text-on-surface border border-white/10 focus:outline-none focus:ring-1 focus:ring-primary"
-                >
-                  <option value="baidu/ernie-5.5-flash-preview:free">Baidu: ERNIE 5.5 Flash Preview (Gratis)</option>
-                  <option value="google/gemini-2.0-flash-lite:free">Google: Gemini 2.0 Flash Lite (Gratis & Cepat)</option>
-                  <option value="meta-llama/llama-3.3-70b-instruct:free">Meta: Llama 3.3 70B (Gratis & Cerdas)</option>
-                  <option value="deepseek/deepseek-r1:free">DeepSeek: R1 Reasoner (Gratis & Detail)</option>
-                  <option value="google/gemini-2.5-flash">Google: Gemini 2.5 Flash</option>
-                  <option value="openai/gpt-4o-mini">OpenAI: GPT-4o Mini</option>
-                </select>
+                />
+                <datalist id="openrouter-model-presets">
+                  <option value="openrouter/free">Otomatis: Free Models Router (Gratis)</option>
+                  <option value="openai/gpt-4o-mini">OpenAI: GPT-4o Mini (Berbayar)</option>
+                </datalist>
               </div>
 
               <div className="flex items-center justify-between pt-1">
@@ -467,17 +501,20 @@ FORMAT JAWABAN:
                       }}
                       className="px-2 py-1 bg-surface-container text-error rounded-lg text-[10.5px] hover:bg-surface-container-highest transition-colors"
                     >
-                      Hapus
+                      Hapus Key
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => {
                       const k = tempKey.trim();
+                      const m = tempModel.trim() || DEFAULT_OPENROUTER_MODEL;
                       setApiKey(k);
-                      setModel(tempModel);
+                      setModel(m);
+                      setTempModel(m);
+                      setLastUsedModel('');
                       localStorage.setItem('openrouter_api_key', k);
-                      localStorage.setItem('openrouter_model', tempModel);
+                      localStorage.setItem('openrouter_model', m);
                       setKeySavedFeedback(true);
                       window.showAppToast?.('Pengaturan API disimpan!', 'success');
                       setTimeout(() => {
