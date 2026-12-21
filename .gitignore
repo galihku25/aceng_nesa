@@ -8,11 +8,15 @@ index_original_backup.html
 # Folder foto lama / backup (tidak dipakai di index.html)
 picture/
 
-# Dependencies & environment (keamanan API Key)
+# Hasil pengujian lokal
+tests/hasil-pengujian.csv
+
+# Dependencies, Vercel & environment (keamanan API Key)
 node_modules/
+.vercel/
 .env
-.env.local
-.env*.local
+.env*
+!.env.example
 
 # Cache OS & Editor
 .DS_Store
