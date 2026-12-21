@@ -128,7 +128,7 @@ flowchart TB
 ## 📁 Struktur Direktori
 
 ```text
-1_BotChat/
+BotChat/
 │
 ├── api/
 │   └── chat.js                 # Vercel Serverless Function (proxy OpenRouter & eval logger)
@@ -180,8 +180,8 @@ Aplikasi **tidak lagi menyimpan API key di sisi frontend**. Seluruh permintaan k
 ### 1. Clone & Masuk ke Direktori
 
 ```bash
-git clone <URL_REPOSITORY>
-cd 1_BotChat
+git clone https://github.com/galihku25/aceng_nesa.git
+cd BotChat
 ```
 
 ### 2. Dapatkan API Key OpenRouter
